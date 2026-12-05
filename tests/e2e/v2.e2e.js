@@ -51,7 +51,27 @@ try {
   });
 
   await page.goto(base);
+  await page.screenshot({ path: join(OUT, '00-start.png') });
+  await page.getByTestId('start').click(); // the camera turns on only after Start
   await page.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+  assert.ok(await page.getByTestId('quick-broken').isVisible(), "idle shows Something's broken");
+
+  // Pen: circle something on the frozen photo; the red circle is burned into the JPEG that is sent.
+  await page.getByTestId('pen').click();
+  const ink = await page.locator('#ink').boundingBox();
+  const cx = ink.x + ink.width * 0.3, cy = ink.y + ink.height * 0.5, r = ink.height * 0.15;
+  await page.mouse.move(cx + r, cy);
+  await page.mouse.down();
+  for (let a = 0; a <= 2 * Math.PI + 0.3; a += 0.3) await page.mouse.move(cx + r * Math.cos(a), cy + r * Math.sin(a));
+  await page.mouse.up();
+  run.inkPixels = await page.locator('#ink').evaluate((c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+  assert.ok(run.inkPixels > 200, `red circle drawn (${run.inkPixels} px)`);
+  await page.screenshot({ path: join(OUT, '01-circle.png') });
 
   await page.getByTestId('ask-input').fill('How do I draw a graph?');
   await page.getByTestId('ask-send').click();
@@ -60,20 +80,22 @@ try {
   assert.ok(run.overlayPixelsStep1 > 500, `circle + arrow drawn (${run.overlayPixelsStep1} px)`);
   assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
   assert.ok(await page.getByTestId('check-in').isVisible());
-  await page.getByTestId('judge').locator('summary').click();
-  await page.screenshot({ path: join(OUT, '01-step1.png') });
+  assert.ok(await page.getByTestId('didnt-work').isVisible());
+  await page.getByTestId('judge-toggle').click();
+  assert.ok(await page.getByTestId('judge').isVisible(), 'judge view toggles on');
+  await page.screenshot({ path: join(OUT, '02-step1.png'), fullPage: true });
 
   await page.getByTestId('check-in').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
   run.overlayPixelsStep2 = await overlayPixels();
   assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
-  await page.screenshot({ path: join(OUT, '02-step2.png') });
+  await page.screenshot({ path: join(OUT, '03-step2.png'), fullPage: true });
 
   await page.getByTestId('check-in').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=check-in]').hidden);
   assert.equal(run.steps.at(-1).status, 'done');
   assert.ok((await instruction.textContent()).length > 0, 'done message shown');
-  await page.screenshot({ path: join(OUT, '03-done.png') });
+  await page.screenshot({ path: join(OUT, '04-done.png'), fullPage: true });
 
   assert.deepEqual(run.steps.map((s) => s.status), ['step', 'step', 'done']);
   const modelRoutes = provider.routes().filter((r) => r !== 'speak'); // speak = Gemini TTS for each reply

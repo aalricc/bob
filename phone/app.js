@@ -2,28 +2,32 @@ import { S } from './strings.js';
 
 const MAX_SIDE = 1024;
 const SETTLE_MS = 800;
+const YELLOW = '#f5c518';
+const INK = '#ff3b4a';
 
-// --- pure helpers (exported for tests) ---
+// --- pure helpers (exported for tests and the live harness) ---
 
 /** Map an /api/bob reply onto the view that render() and renderJudge() read. */
 export function toView(r) {
   const text = r.instruction_text || '';
-  const message = r.status === 'step' ? text : (r.message || text || (r.status === 'done' ? S.defaultDone : ''));
+  const says = r.message || (r.status === 'done' ? S.defaultDone : '');
+  const message = r.status === 'step' ? text : (says || text);
   return {
     message,
+    says, // the "BoB says" card: plain text from the server (try once more, done, need_photo, stopped)
     step: { n: r.step_number || 0 },
     arrow: { box: r.status === 'step' ? (r.target_box || []) : [], label: text, direction: r.arrow_direction || 'none' },
     status: r.status,
     canDone: r.status === 'step',
     canAsk: true,
     judge: { calls: r.trace || [] },
-    speak: message,
+    speak: r.status === 'step' ? [r.message, text].filter(Boolean).join(' ') : message,
     badge: r.source_badge || '',
   };
 }
 
 /**
- * Circle the box and point an arrow at it. box = [ymin,xmin,ymax,xmax] in 0–1000 of the photo.
+ * A yellow ellipse around the box and a thick yellow arrow pointing at it. box = [ymin,xmin,ymax,xmax] in 0–1000 of the photo.
  * The arrow comes from above for `top*`, from below for `bottom*`, else from the side with more room.
  * Returns 'top' | 'bottom' (where the arrow came from), or null when nothing was drawn.
  */
@@ -31,28 +35,32 @@ export function drawArrow(ctx, box, direction, w, h) {
   ctx.clearRect(0, 0, w, h);
   if (!Array.isArray(box) || box.length !== 4) return null;
   const [y0, x0, y1, x1] = box.map((v, i) => (v / 1000) * (i % 2 ? w : h));
+  const pad = Math.max(8, Math.min(w, h) / 50);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const r = Math.max(x1 - x0, y1 - y0) / 2 + Math.max(10, w / 60);
+  const rx = (x1 - x0) / 2 + pad, ry = (y1 - y0) / 2 + pad;
   const dir = String(direction || '');
   const fromTop = dir.startsWith('top') ? true
     : dir.startsWith('bottom') ? false
-    : cy - r >= h - (cy + r);
-  const len = Math.max(60, h / 6);
-  const lw = Math.max(4, w / 150);
-  const tipY = fromTop ? cy - r : cy + r;
+    : cy - ry >= h - (cy + ry);
+  const lw = Math.max(5, Math.min(w, h) / 70);
+  const len = Math.max(60, h / 7);
+  const s = fromTop ? -1 : 1;
+  const tipY = cy + s * (ry + lw);
   const tailY = fromTop ? Math.max(lw, tipY - len) : Math.min(h - lw, tipY + len);
-  const head = lw * 4, s = fromTop ? -1 : 1;
+  const head = lw * 2.6;
 
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = ctx.fillStyle = YELLOW;
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = lw * 1.5;
   ctx.lineWidth = lw;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = ctx.fillStyle = '#facc15';
-  ctx.shadowColor = 'rgba(0,0,0,.6)';
-  ctx.shadowBlur = lw * 2;
 
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.stroke();
 
+  ctx.lineWidth = lw * 1.6;
   ctx.beginPath();
   ctx.moveTo(cx, tailY);
   ctx.lineTo(cx, tipY + s * head);
@@ -60,22 +68,25 @@ export function drawArrow(ctx, box, direction, w, h) {
 
   ctx.beginPath();
   ctx.moveTo(cx, tipY);
-  ctx.lineTo(cx - head, tipY + s * head * 1.4);
-  ctx.lineTo(cx + head, tipY + s * head * 1.4);
+  ctx.lineTo(cx - head * 1.3, tipY + s * head * 1.5);
+  ctx.lineTo(cx + head * 1.3, tipY + s * head * 1.5);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
   return fromTop ? 'top' : 'bottom';
 }
 
-/** Current video frame as base64 JPEG (no data: prefix), long side ≤ 1024px. '' when no frame yet. */
-export function grabFrame(video) {
+/** Current video frame (plus any `marks` canvas drawn on top) as base64 JPEG, no data: prefix, long side ≤ 1024px. '' when no frame yet. */
+export function grabFrame(video, marks) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return '';
   const k = Math.min(1, MAX_SIDE / Math.max(vw, vh));
   const c = document.createElement('canvas');
   c.width = Math.round(vw * k);
   c.height = Math.round(vh * k);
-  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(video, 0, 0, c.width, c.height);
+  if (marks?.width) ctx.drawImage(marks, 0, 0, c.width, c.height); // the user's red circle is part of the photo
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 
@@ -86,56 +97,146 @@ if (typeof document !== 'undefined' && document.getElementById('cam')) boot();
 
 function boot() {
   const $ = (id) => document.getElementById(id);
-  const video = $('cam'), overlay = $('overlay'), input = $('ask-input'), send = $('ask-send');
-  const mic = $('mic'), checkIn = $('check-in'), instruction = $('instruction'), badge = $('badge');
+  const video = $('cam'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
+  const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
+  const checkIn = $('check-in'), didntWork = $('didnt-work'), broken = $('quick-broken');
+  const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
+  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle');
   const player = new Audio();
   let sessionId = '';
   let busy = false;
+  let soundOn = true;
+  let inking = false;
+  let asked = '';
 
+  const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
+    'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'check-in': S.checkIn, 'didnt-work': S.didntWork,
+    mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge };
+  for (const [id, t] of Object.entries(text)) $(id).textContent = t;
   input.placeholder = S.askPlaceholder;
   input.setAttribute('aria-label', S.askLabel);
-  send.textContent = S.send;
-  mic.textContent = S.mic;
-  checkIn.textContent = S.checkIn;
-  $('judge-title').textContent = S.judge;
+  pen.setAttribute('aria-label', S.pen);
+  cancelPen.setAttribute('aria-label', S.cancelPen);
   $('judge-head').replaceChildren(...[S.colStage, S.colRoute, S.colModel, S.colStatus, S.colMs, S.colNote]
     .map((t) => Object.assign(document.createElement('th'), { textContent: t })));
-  instruction.textContent = S.hello;
+  instruction.textContent = S.idle;
   renderJudge({ judge: { calls: [] } });
+  setSound(true);
 
-  navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-    .then((stream) => { video.srcObject = stream; })
-    .catch(() => { instruction.textContent = S.noCamera; });
+  // --- header toggles ---
+  function setSound(on) {
+    soundOn = on;
+    soundToggle.textContent = on ? S.soundOn : S.soundOff;
+    soundToggle.setAttribute('aria-pressed', String(on));
+    if (!on) {
+      player.pause();
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+    }
+  }
+  soundToggle.addEventListener('click', () => setSound(!soundOn));
+  judgeToggle.addEventListener('click', () => {
+    const show = $('judge').hidden;
+    $('judge').hidden = !show;
+    judgeToggle.setAttribute('aria-pressed', String(show));
+  });
 
+  // --- start: the camera turns on only when the user taps Start ---
+  $('start').addEventListener('click', () => {
+    $('start-screen').hidden = true;
+    $('run-screen').hidden = false;
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then((stream) => { video.srcObject = stream; })
+      .catch(() => { instruction.textContent = S.noCamera; });
+  });
+  // Card shape follows the camera (between 3:4 and 16:10), so the whole photo shows and the overlay lines up.
+  video.addEventListener('loadedmetadata', () => {
+    const r = Math.min(16 / 10, Math.max(3 / 4, video.videoWidth / video.videoHeight));
+    card.style.aspectRatio = String(r);
+  });
+
+  // --- pen: draw a red circle on the frozen photo; it is burned into the JPEG ---
+  function setInking(on) {
+    inking = on;
+    card.classList.toggle('inking', on);
+    cancelPen.hidden = !on;
+    pen.hidden = on;
+    if (on) {
+      video.pause();
+      ink.width = video.videoWidth || ink.clientWidth;
+      ink.height = video.videoHeight || ink.clientHeight;
+      clearOverlay();
+      label.hidden = true;
+    }
+  }
+  pen.addEventListener('click', () => setInking(true));
+  cancelPen.addEventListener('click', () => { setInking(false); clearInk(); live(); });
+
+  // Pointer position → photo pixels, through the same object-fit: contain the canvas uses.
+  function toPhoto(e) {
+    const r = ink.getBoundingClientRect();
+    const k = Math.min(r.width / ink.width, r.height / ink.height);
+    return [(e.clientX - r.left - (r.width - ink.width * k) / 2) / k, (e.clientY - r.top - (r.height - ink.height * k) / 2) / k];
+  }
+  ink.addEventListener('pointerdown', (e) => {
+    if (!inking) return;
+    ink.setPointerCapture(e.pointerId);
+    const ctx = ink.getContext('2d');
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(4, ink.width / 120);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(...toPhoto(e));
+  });
+  ink.addEventListener('pointermove', (e) => {
+    if (!inking || !ink.hasPointerCapture(e.pointerId)) return;
+    const ctx = ink.getContext('2d');
+    ctx.lineTo(...toPhoto(e));
+    ctx.stroke();
+  });
+
+  const clearInk = () => ink.getContext('2d').clearRect(0, 0, ink.width, ink.height);
+  const clearOverlay = () => overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
+  function live() {
+    clearOverlay();
+    clearInk();
+    label.hidden = true;
+    return video.play().catch(() => {});
+  }
+
+  // --- render ---
   function setBusy(on) {
     busy = on;
-    for (const b of [send, mic, checkIn]) b.disabled = on;
-    if (on) instruction.textContent = S.thinking;
+    card.classList.toggle('busy', on);
+    $('looking').hidden = !on;
+    for (const b of [send, mic, checkIn, didntWork, broken, pen]) b.disabled = on;
+    if (on) {
+      instruction.textContent = S.looking;
+      stepN.hidden = true;
+    }
+  }
+
+  function showSays(says) {
+    $('says').hidden = !says;
+    $('says-text').textContent = says;
+    $('asked').hidden = !asked;
+    $('asked-text').textContent = `${S.youAsked} ${asked}`;
   }
 
   function render(view) {
-    instruction.textContent = view.message;
+    const step = view.status === 'step';
+    instruction.textContent = step ? view.arrow.label : S.again;
+    stepN.hidden = !step;
+    stepN.textContent = `${S.stepN} ${view.step.n}`;
     badge.textContent = view.badge;
-    checkIn.hidden = !view.canDone;
+    showSays(view.says);
+    broken.hidden = step;
+    checkIn.hidden = didntWork.hidden = !view.canDone;
+    label.hidden = !(step && view.arrow.box.length);
+    label.textContent = view.arrow.label;
     overlay.width = video.videoWidth || overlay.clientWidth;
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
     if (view.speak) speak(view.speak);
-  }
-
-  // Gemini voice first; the browser voice if the server has none or it fails.
-  async function speak(text) {
-    player.pause();
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    try {
-      const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-      if (!res.ok) throw new Error(res.status);
-      URL.revokeObjectURL(player.src);
-      player.src = URL.createObjectURL(await res.blob());
-      await player.play();
-    } catch {
-      if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-    }
   }
 
   function renderJudge(view) {
@@ -153,21 +254,35 @@ function boot() {
     $('judge-rows').replaceChildren(...rows);
   }
 
-  function live() {
-    overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
-    return video.play().catch(() => {});
+  // Gemini voice first; the browser voice if the server has none or it fails.
+  async function speak(text) {
+    if (!soundOn) return;
+    player.pause();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    try {
+      const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      if (!res.ok) throw new Error(res.status);
+      URL.revokeObjectURL(player.src);
+      player.src = URL.createObjectURL(await res.blob());
+      if (soundOn) await player.play();
+    } catch {
+      if (soundOn && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    }
   }
 
+  // --- the one request ---
   async function call(action, userText) {
     if (busy) return;
+    if (action === 'ask') asked = userText || '';
     setBusy(true);
     try {
       if (action === 'check_in') {
         await live();
         await new Promise((r) => setTimeout(r, SETTLE_MS));
       }
-      const image = grabFrame(video);
+      const image = grabFrame(video, inking ? ink : null);
       video.pause();
+      if (inking) setInking(false); // the circle stays on screen until the camera goes live again
       const body = { action };
       if (image) body.image = image;
       if (userText) body.user_text = userText;
@@ -180,25 +295,28 @@ function boot() {
       const reply = await res.json();
       if (!res.ok || !reply.status) throw new Error(reply.message || res.status);
       if (reply.session_id) sessionId = reply.session_id;
+      setBusy(false);
       const view = toView(reply);
       render(view);
       renderJudge(view);
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
       if (reply.status !== 'step') live();
     } catch {
-      instruction.textContent = S.error;
-      live();
-    } finally {
       setBusy(false);
+      instruction.textContent = S.again;
+      showSays(S.error);
+      live();
     }
   }
 
   $('ask').addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = input.value.trim();
+    const t = input.value.trim();
     input.value = '';
-    call('ask', text);
+    call('ask', t);
   });
+  broken.addEventListener('click', () => call('ask', S.broken));
+  didntWork.addEventListener('click', () => call('ask', S.didntWork));
   checkIn.addEventListener('click', () => call('check_in'));
 
   // Mic: record → POST /api/listen → {text} → ask. Web Speech recognition if that fails.
@@ -206,7 +324,7 @@ function boot() {
   let recorder = null;
 
   function browserListen() {
-    if (!Rec) return void (instruction.textContent = S.error);
+    if (!Rec) return void showSays(S.error);
     const rec = new Rec();
     rec.lang = navigator.language || 'en-US';
     rec.interimResults = false;
@@ -225,7 +343,7 @@ function boot() {
       input.value = text.trim();
       $('ask').requestSubmit();
     } catch {
-      instruction.textContent = S.sayAgain;
+      showSays(S.sayAgain);
       browserListen();
     }
   }
@@ -253,8 +371,6 @@ function boot() {
     mic.textContent = S.recording;
   }
 
-  if (window.MediaRecorder || Rec) {
-    mic.hidden = false;
-    mic.addEventListener('click', () => (window.MediaRecorder ? record() : browserListen()));
-  }
+  if (window.MediaRecorder || Rec) mic.addEventListener('click', () => (window.MediaRecorder ? record() : browserListen()));
+  else mic.hidden = true;
 }

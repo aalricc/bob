@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#0b0d10">
   <title>BoB</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -11,27 +11,82 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main class="app">
-    <div class="stage">
-      <video id="cam" autoplay playsinline muted></video>
-      <canvas id="overlay" data-testid="overlay" aria-hidden="true"></canvas>
+  <header class="top">
+    <div class="wordmark" aria-label="BoB">B<span class="ring" aria-hidden="true"></span>B</div>
+    <div class="toggles">
+      <button id="sound-toggle" class="pill" data-testid="sound-toggle" type="button" aria-pressed="true"></button>
+      <button id="judge-toggle" class="pill" data-testid="judge-toggle" type="button" aria-pressed="false"></button>
     </div>
-    <section class="panel">
-      <span id="badge" class="badge" data-testid="badge"></span>
-      <p id="instruction" class="instruction" data-testid="instruction" aria-live="polite"></p>
-      <button id="check-in" class="btn btn-ok" data-testid="check-in" type="button" hidden></button>
-      <form id="ask" class="row">
-        <input id="ask-input" class="input" data-testid="ask-input" type="text" maxlength="300" autocomplete="off">
-        <button id="mic" class="btn" type="button" hidden></button>
-        <button id="ask-send" class="btn btn-primary" data-testid="ask-send" type="submit"></button>
-      </form>
-      <details id="judge" class="judge" data-testid="judge">
-        <summary id="judge-title"></summary>
-        <table>
-          <thead><tr id="judge-head"></tr></thead>
-          <tbody id="judge-rows"></tbody>
-        </table>
-      </details>
+  </header>
+
+  <main class="app">
+    <section id="start-screen" class="screen">
+      <div class="card cam cam-empty" aria-hidden="true">
+        <span class="corners"></span>
+        <span class="dot"></span>
+      </div>
+      <h1 id="start-title" class="title"></h1>
+      <p id="start-line1" class="lead"></p>
+      <p id="start-line2" class="lead"></p>
+      <button id="start" class="btn btn-light btn-block" data-testid="start" type="button"></button>
+    </section>
+
+    <section id="run-screen" class="screen" hidden>
+      <div id="cam-card" class="card cam">
+        <video id="cam" autoplay playsinline muted></video>
+        <canvas id="overlay" data-testid="overlay" aria-hidden="true"></canvas>
+        <canvas id="ink" aria-hidden="true"></canvas>
+        <span class="corners"></span>
+        <p id="answer-label" class="chip chip-label" hidden></p>
+        <button id="cancel-pen" class="round round-left" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        <button id="pen" class="round round-right" data-testid="pen" type="button">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 5l4.5 9.5-2 3.5h-5l-2-3.5z M12 5v7 M9.5 18h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12.6" r="1.1" fill="currentColor"/></svg>
+        </button>
+        <p id="looking" class="chip chip-looking" hidden><span class="chip-dot"></span><span id="looking-text"></span></p>
+        <p id="badge" class="chip chip-badge badge" data-testid="badge"></p>
+      </div>
+
+      <p id="what-label" class="label"></p>
+      <p id="step-n" class="step-n" hidden></p>
+      <h2 id="instruction" class="instruction" data-testid="instruction" aria-live="polite"></h2>
+
+      <div id="says" hidden>
+        <p id="says-label" class="label"></p>
+        <div class="card says">
+          <p id="asked" class="asked" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z" fill="currentColor"/></svg>
+            <span id="asked-text"></span>
+          </p>
+          <p id="says-text" class="says-text"></p>
+        </div>
+      </div>
+
+      <hr class="divider">
+      <p id="turn-label" class="label"></p>
+      <div class="stack">
+        <button id="quick-broken" class="btn btn-dark btn-block btn-left" data-testid="quick-broken" type="button"></button>
+        <button id="check-in" class="btn btn-dark btn-block btn-left" data-testid="check-in" type="button" hidden></button>
+        <button id="didnt-work" class="btn btn-dark btn-block btn-left" data-testid="didnt-work" type="button" hidden></button>
+        <form id="ask" class="stack">
+          <input id="ask-input" class="input" data-testid="ask-input" type="text" maxlength="300" autocomplete="off">
+          <div class="row">
+            <button id="mic" class="btn btn-dark" type="button"></button>
+            <button id="ask-send" class="btn btn-light" data-testid="ask-send" type="submit"></button>
+          </div>
+        </form>
+      </div>
+
+      <section id="judge" class="judge" data-testid="judge" hidden>
+        <p id="judge-title" class="label"></p>
+        <div class="card judge-card">
+          <table>
+            <thead><tr id="judge-head"></tr></thead>
+            <tbody id="judge-rows"></tbody>
+          </table>
+        </div>
+      </section>
     </section>
   </main>
 </body>

@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T02:04:02.414Z",
+  "started": "2026-12-05T02:07:25.510Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
+      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -23,7 +23,7 @@
           "model": "gemini-4-hydrogen",
           "level": "low",
           "status": "ok",
-          "ms": 0,
+          "ms": 1,
           "note": ""
         },
         {
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
+      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
+      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -112,8 +112,9 @@
       ]
     }
   ],
-  "overlayPixelsStep1": 10534,
-  "overlayPixelsStep2": 10533,
+  "inkPixels": 2893,
+  "overlayPixelsStep1": 12328,
+  "overlayPixelsStep2": 11857,
   "routes": [
     "spot",
     "fetch",
@@ -127,5 +128,5 @@
     "speak"
   ],
   "result": "pass",
-  "finished": "2026-12-05T02:04:04.592Z"
+  "finished": "2026-12-05T02:07:28.212Z"
 }
