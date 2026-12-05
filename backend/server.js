@@ -1,6 +1,6 @@
 // One process: the phone/ files, GET /api/health and POST /api/bob (+ /api/speak, /api/listen for Gemini voice).
 import { createServer as createHttp } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BobError } from './contracts/errors.js';
@@ -37,7 +37,12 @@ export function createServer({ provider, guidesDir = 'guides_cache', voiceId = p
     };
     try {
       const url = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(200, { ok: true, provider: provider.name });
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        // What is cached, so a tester can see the manual and picture survive a redeploy (GUIDES_DIR must be the bucket).
+        const files = await readdir(guidesDir).catch(() => []);
+        const ids = (ext) => files.filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length));
+        return json(200, { ok: true, provider: provider.name, cache: { dir: guidesDir, manuals: ids('.txt'), pictures: ids('.diagram.jpg') } });
+      }
       if (req.method === 'GET' && url.pathname === '/healthz') return json(200, { status: 'ok' }); // Cloud Run workshop check
       if (req.method === 'POST' && url.pathname === '/api/bob') {
         let body;

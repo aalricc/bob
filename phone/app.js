@@ -159,6 +159,7 @@ function boot() {
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
   const player = new Audio();
+  const voiceCache = new Map(); // text → audio URL: Previous / Next and repeated lines are not paid for twice
   const picture = new Image();
   let sessionId = '';
   let busy = false;
@@ -407,6 +408,10 @@ function boot() {
     if (!soundOn) return;
     player.pause();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (voiceCache.has(text)) {
+      player.src = voiceCache.get(text);
+      return void player.play().catch(() => {});
+    }
     for (let tries = 0; tries < 2; tries++) {
       try {
         const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
@@ -415,8 +420,8 @@ function boot() {
           return;
         }
         if (!res.ok) throw new Error(res.status);
-        URL.revokeObjectURL(player.src);
         player.src = URL.createObjectURL(await res.blob());
+        voiceCache.set(text, player.src); // shortcut: kept for the page's life; a guide is a few dozen short lines
         if (soundOn) await player.play().catch(() => {}); // a blocked autoplay is not a reason to call TTS again
         return;
       } catch {}
