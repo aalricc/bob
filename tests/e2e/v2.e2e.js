@@ -35,9 +35,9 @@ const provider = createScripted({
     { code: 'print("\\n".join(GUIDE_TEXT.split("\\n")[10:40]))' },
     { code: '', step: { ...step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]), keys: ['second', 'x_inverse'] } },
     { code: '', step: { ...step(2, 'Now press the graph button, top right.', [250, 700, 330, 820]), keys: ['graph'] } },
-    { code: '', step: { ...step(3, 'The graph is on the screen. You are done.', []), finished: true } },
+    { code: '', step: { ...step(3, 'The graph is on the screen. You are done.', []), finished: true, keys: [] } },
   ],
-  rescue: { code: '', step: step(2, 'Press graph once more, the far right key on the top row.', [250, 760, 330, 900]) },
+  rescue: { code: '', step: { ...step(2, 'Press graph once more, the far right key on the top row.', [250, 760, 330, 900]), keys: ['graph'] } },
 });
 
 const guidesDir = await mkdtemp(join(tmpdir(), 'bob-e2e-'));
@@ -143,7 +143,8 @@ try {
   await page.waitForFunction(() => document.getElementById('says-text').textContent.startsWith("Tell me what's wrong"));
   assert.ok(await page.locator('#cam-card').isVisible(), 'stuck: the camera is back');
   assert.ok(await page.getByTestId('ask-input').isVisible(), 'stuck: the Ask box is back');
-  assert.ok(await page.getByTestId('done').isHidden(), 'stuck: the step buttons wait');
+  assert.ok(await page.getByTestId('not-sure').isHidden(), 'stuck: listening, not offering stuck again');
+  assert.ok(await page.getByTestId('done').isVisible(), "stuck: I'm done is still a way out");
   await page.waitForFunction(() => document.getElementById('mic').textContent === 'Tap to stop', null, { timeout: 3000 }); // listening
   await page.screenshot({ path: join(OUT, '03a-stuck.png'), fullPage: true });
   await page.getByTestId('ask-input').fill('I cannot find the graph key');

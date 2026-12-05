@@ -29,6 +29,8 @@ const STEP_FIELDS = {
 };
 const OPTIONAL = ['finished', 'keys'];
 export const STEP = obj(STEP_FIELDS, Object.keys(STEP_FIELDS).filter((k) => !OPTIONAL.includes(k)));
+// When BoB has a picture of the device, every step must say which of its buttons to circle ([] if none).
+export const STEP_KEYS = obj(STEP_FIELDS, [...STEP.required, 'keys']);
 
 export const bobBody = obj(
   // ask: a new goal. done: the person says the step is done (no photo check). help: "I'm not sure", with what is wrong.

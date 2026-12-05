@@ -86,9 +86,9 @@ p, h1, h2 { margin: 0; }
 [data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
 /* Guide: BoB's picture on top (the photo + arrow if there is no picture), the step, and I'm done / I'm stuck only.
    Stuck: the live camera and the Speak / Ask box come back while BoB listens for the problem. */
-.screen:not([data-phase="guide"]) #diagram, [data-phase="guide"].has-picture #cam-card { display: none; }
+.screen:not([data-phase="guide"]) #diagram, [data-phase="guide"].has-picture:not(.no-marks) #cam-card { display: none; }
 [data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
-[data-phase="stuck"] :is(#done-step, #not-sure, #quick-broken, #shutter, #retake) { display: none; }
+[data-phase="stuck"] :is(#not-sure, #quick-broken, #shutter, #retake) { display: none; }
 .cam.inking .chip-label { display: none; }
 
 /* What to do */

@@ -24,9 +24,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, diagramWaitMs = DIAGRAM.waitMs, draw }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
-  // device_id → the one picture being drawn for it; gone once saved, so deleting the files redraws it.
-  // shortcut: a failed drawing stays here, so it is not retried until a restart (each try costs credits)
-  const drawing = new Map();
+  const drawing = new Map(); // device_id → the one picture being drawn for it; gone once it is saved or has failed
+  const drawFails = new Map(); // device_id → { tries, why }: a failed picture is tried again on the next tap, up to MAX_DRAWS
+  const MAX_DRAWS = 3;
 
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
@@ -41,6 +41,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     const trace = [];
     const ctx = {
       guidesDir,
+      trace,
       callModel: (request, meta = {}) =>
         callModel(request, { ...meta, onTrace: (row) => row.status !== 'running' && trace.push({ stage: row.stage, route: row.route, model: row.model, level: row.level, status: row.status, ms: row.ms, note: row.note }) }),
     };
@@ -94,6 +95,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     // The step is shown on BoB's picture, so wait for it (it has been drawing since spot), up to diagramWaitMs.
     if (!s.diagram && drawing.has(s.device_id)) await Promise.race([drawing.get(s.device_id).catch(() => null), wait(diagramWaitMs)]);
     s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
+    if (!s.diagram) ctx.trace.push({ stage: 5, route: 'diagram', model: DIAGRAM.model, status: drawing.has(s.device_id) ? 'drawing' : 'failed', note: drawFails.get(s.device_id)?.why ?? 'not drawn yet' });
 
     const showStep = (out, extra = '') => {
       const step = out.step;
@@ -128,7 +130,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (action === 'done' && s.step) {
       s.history.push(s.step);
       s.fails = 0;
-      return showStep(await sliceStage.run({ session: s, image, screen_state: '' }, ctx));
+      // No new photo came with "I'm done": the one BoB has is from before the steps already done.
+      const screen_state = body.image ? '' : 'unknown: the photo was taken before the steps already done; assume they were done as told';
+      return showStep(await sliceStage.run({ session: s, image, screen_state }, ctx));
     }
 
     if (action === 'check_in' && s.step) {
@@ -168,10 +172,18 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
   // Runs with the plain callModel (no per-tap trace): the reply that started it has long gone by the time it finishes.
   function startDrawing(s, image, ctx) {
-    if (!draw || drawing.has(s.device_id)) return;
-    const job = diagramStage.make({ device_id: s.device_id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
-    job.then(() => drawing.delete(s.device_id), (e) => log('diagram', 5, `${s.device_id}: drawing failed (${e.code ?? e.message}); steps keep the arrow on the photo`));
-    drawing.set(s.device_id, job);
+    const id = s.device_id;
+    if (!draw || drawing.has(id) || (drawFails.get(id)?.tries ?? 0) >= MAX_DRAWS) return;
+    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
+    job.then(
+      () => drawFails.delete(id),
+      (e) => {
+        const why = `${e.code ?? 'error'}: ${String(e.detail ?? e.message).slice(0, 200)}`;
+        drawFails.set(id, { tries: (drawFails.get(id)?.tries ?? 0) + 1, why });
+        log('diagram', 5, `${id}: drawing failed (${why}); the next tap tries again, up to ${MAX_DRAWS} times`);
+      },
+    ).finally(() => drawing.delete(id));
+    drawing.set(id, job);
   }
 
   async function searchGuide(s, ctx) {

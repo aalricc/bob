@@ -170,6 +170,7 @@ function boot() {
   // 'stuck' = the camera and the Speak / Ask box come back, and BoB listens for the problem.
   let mode = '';
   let lastCalls = [];
+  let lastStep = null; // the step on screen, kept when a later call fails so the guide does not end
   let hasPicture = false;
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
@@ -348,6 +349,7 @@ function boot() {
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
     showDiagram(view.diagram, view.marks);
+    $('run-screen').classList.toggle('no-marks', step && !view.marks.length); // a step with no ring: keep the photo + arrow too
     if (view.speak) speak(view.speak); // said once; BoB then waits for a tap
     if (view.status === 'ready') input.focus(); // BoB just asked "what do you need help with?"
   }
@@ -441,20 +443,26 @@ function boot() {
       if (!res.ok || !reply.status) throw new Error(reply.message || res.status);
       if (reply.session_id) sessionId = reply.session_id;
       setBusy(false);
-      const view = toView(reply);
+      let view = toView(reply);
+      // Mid-guide, a failed model call (need_photo) keeps the step on screen with the message; the tap can be tried again.
+      if (reply.status === 'need_photo' && mode && lastStep) view = { ...lastStep, says: view.says, speak: view.says, judge: view.judge };
+      else lastStep = reply.status === 'step' ? view : null;
       render(view);
       renderJudge(view);
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
       // step → the guide. ready ("what do you need help with?") keeps the photo and the Ask box for the answer.
-      if (reply.status === 'step') setMode('guide');
+      if (view.status === 'step') setMode('guide');
       else if (reply.status !== 'ready') {
         setMode('');
         live();
       }
     } catch {
       setBusy(false);
+      if (mode && lastStep) {
+        render({ ...lastStep, says: S.error, speak: '' }); // the step stays: I'm done / I'm stuck can be tapped again
+        return setMode('guide');
+      }
       showSays(S.error);
-      if (mode) return setMode('guide'); // the step is still on screen: I'm done / I'm stuck can be tapped again
       instruction.textContent = S.again;
       live();
     }
@@ -473,7 +481,13 @@ function boot() {
     call('ask', t);
   });
   broken.addEventListener('click', () => call('ask', S.broken));
-  doneStep.addEventListener('click', () => call('done'));
+  doneStep.addEventListener('click', () => {
+    if (recorder) {
+      dropRecording = true; // "I'm done" from the stuck screen: whatever was being recorded is not sent
+      recorder.stop();
+    }
+    call('done');
+  });
   // "I'm stuck, I need help": the camera and the Speak / Ask box come back, and BoB starts listening for the problem.
   notSure.addEventListener('click', () => {
     helping = true;
@@ -512,8 +526,7 @@ function boot() {
       input.value = text.trim();
       $('ask').requestSubmit();
     } catch {
-      showSays(S.sayAgain);
-      browserListen();
+      showSays(S.sayAgain); // BoB never starts listening on its own: they tap Speak again
     }
   }
 

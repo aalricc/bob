@@ -276,3 +276,21 @@ test('step 1 waits for the device picture, so the first step already circles its
   assert.equal(r.diagram, '/api/diagram/ti_84_plus_ce.jpg');
   assert.deepEqual(r.marks, [[900, 50, 940, 150]]);
 });
+
+test('a failed picture shows why in the trace and is tried again on the next tap, at most 3 times', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  let draws = 0;
+  const provider = createScripted({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, keys: { keys: [] }, slice: final(1) });
+  const draw = async () => (draws++, Promise.reject(Object.assign(new Error('x'), { code: 'model_rejected', detail: 'model id "nano" was rejected' })));
+  const { callModel } = createProxy({ provider });
+  const { handle, drawing } = createSessions({ callModel, guidesDir, draw, guideWaitMs: 20, diagramWaitMs: 500 });
+  const r = await handle({ action: 'ask', image: IMG, user_text: 'turn it on' });
+  const row = r.trace.find((t) => t.route === 'diagram');
+  assert.equal(row.status, 'failed');
+  assert.match(row.note, /model_rejected: model id "nano" was rejected/);
+  for (let i = 0; i < 4; i++) {
+    await handle({ action: 'ask', image: IMG, user_text: 'again' });
+    await drawing.get('ti_84_plus_ce')?.catch(() => {});
+  }
+  assert.equal(draws, 3, 'tried 3 times, then left alone');
+});
