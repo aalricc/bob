@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio",
-    "render": "remotion render Promo out/bob-promo-30s.mp4 --crf 16"
+    "render": "sh render.sh",
+    "voice": "node --env-file=.env voice.mjs"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.548",
@@ -13,6 +14,7 @@
     "remotion": "^4.0.548"
   },
   "devDependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.81.0",
     "@types/react": "^19.3.3",
     "typescript": "^7.0.2"
   }

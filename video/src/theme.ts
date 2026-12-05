@@ -13,20 +13,20 @@ export const FPS = 30;
 export const s = (sec: number) => Math.round(sec * FPS);
 
 // Every cue in frames (35 s). Voice starts and word landings are measured (silencedetect) from the clips in public/vo.
-// Narrator: Kokoro-82M (Apache-2.0, open weights), voice bm_fable, a cheerful British male; see voice.py.
+// Narrator: ElevenLabs eleven_v4, voice George (warm British storyteller); see voice.mjs.
 export const CUE = {
-  vo1: 10, // "Have you ever asked a chatbot how to fix something? And it gave you a wall of text?" 5.40 s
+  vo1: 10, // "Have you ever asked a chatbot how to fix something... and it gave you a WALL of text?" 5.93 s
   chat: 56, // device cuts end, the chat window takes over
-  ask: 208, // black card "Can we fix it?"
-  vo2: 212, // 1.28 s
-  can: 256, // "Yes, BoB can!" with the wordmark slam + impact hit on "BoB"
-  vo3: 256, // 1.92 s
-  sees: 322, // device + where / what / when
-  vo4: 330, // "BoB sees your device, and shows you where, what, and when to press." 5.88 s
-  phone: 530, // the real app capture slot
-  vo5: 536, // "One step at a time. With patience." 3.91 s
-  vo6: 664, // "Stuck? Show it to BoB. Tell BoB. And it finds the fix." 5.74 s
-  close: 840,
-  vo7: 852, // "With BoB, no more walls of text. Just follow the circles." 4.95 s
+  ask: 220, // black card "Can we fix it?"
+  vo2: 224, // 1.00 s
+  can: 262, // "Yes! BoB, can!" with the wordmark slam + impact hit on "BoB"
+  vo3: 262, // 1.98 s
+  sees: 340, // device + where / what / when
+  vo4: 350, // "BoB sees your device... and shows you WHERE... WHAT... and WHEN to press." 4.90 s
+  phone: 550, // the real app capture slot
+  vo5: 560, // "One step at a time... with patience." 2.60 s
+  vo6: 668, // "Stuck? Show it to BoB. Tell BoB. And it finds the fix!" 4.45 s
+  close: 830,
+  vo7: 845, // "With BoB, no more walls of text. Just follow the circles." 4.22 s
   end: 1050,
 };
