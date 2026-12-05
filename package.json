@@ -9,6 +9,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
     "start": "node scripts/start.js",
+    "dev": "nodemon --watch backend --watch scripts scripts/start.js",
     "phone": "node scripts/start.js --tunnel",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"backend/**/*.test.js\" \"phone/**/*.test.js\" \"tests/unit/**/*.test.js\" \"scripts/**/*.test.js\"",
@@ -17,6 +18,7 @@
     "live": "node tests/live/v2.live.js"
   },
   "devDependencies": {
+    "nodemon": "^3.1.14",
     "playwright": "1.65.2"
   }
 }

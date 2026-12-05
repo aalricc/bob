@@ -125,12 +125,13 @@ function boot() {
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const checkIn = $('check-in'), didntWork = $('didnt-work'), broken = $('quick-broken');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
-  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle');
+  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
   const player = new Audio();
   let sessionId = '';
   let busy = false;
   let soundOn = true;
   let inking = false;
+  let multiCam = false;
   let asked = '';
   let lastCalls = [];
   const liveRows = []; // judge rows from Live events; they stay across replies
@@ -154,7 +155,8 @@ function boot() {
   // --- header toggles ---
   function setSound(on) {
     soundOn = on;
-    soundToggle.textContent = on ? S.soundOn : S.soundOff;
+    soundToggle.setAttribute('aria-label', on ? S.soundOn : S.soundOff);
+    soundToggle.title = on ? S.soundOn : S.soundOff;
     soundToggle.setAttribute('aria-pressed', String(on));
     talkPlayer?.mute(!on); // Live keeps listening; only its voice is muted
     if (!on) {
@@ -173,9 +175,23 @@ function boot() {
   $('start').addEventListener('click', () => {
     $('start-screen').hidden = true;
     $('run-screen').hidden = false;
-    navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then((stream) => { video.srcObject = stream; })
-      .catch(() => { instruction.textContent = S.noCamera; });
+    openCamera({ facingMode: { ideal: 'environment' } }).catch(() => { instruction.textContent = S.noCamera; });
+  });
+  // Open a camera, stop the old one, and mirror it when it is a selfie camera. The flip button shows only with 2+ cameras.
+  async function openCamera(video_) {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: video_, audio: false });
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+    video.srcObject = stream;
+    card.classList.toggle('mirror', stream.getVideoTracks()[0].getSettings().facingMode === 'user');
+    multiCam = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').length > 1;
+    flip.hidden = !multiCam || inking;
+  }
+  flip.addEventListener('click', async () => {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const now = video.srcObject?.getVideoTracks()[0].getSettings().deviceId;
+    const next = cams[(cams.findIndex((c) => c.deviceId === now) + 1) % cams.length];
+    await openCamera({ deviceId: { exact: next.deviceId } }).catch(() => { instruction.textContent = S.noCamera; });
+    live();
   });
   // Card shape follows the camera (between 3:4 and 16:10), so the whole photo shows and the overlay lines up.
   video.addEventListener('loadedmetadata', () => {
@@ -189,6 +205,7 @@ function boot() {
     card.classList.toggle('inking', on);
     cancelPen.hidden = !on;
     pen.hidden = on;
+    flip.hidden = on || !multiCam;
     if (on) {
       video.pause();
       ink.width = video.videoWidth || ink.clientWidth;
@@ -198,13 +215,25 @@ function boot() {
     }
   }
   pen.addEventListener('click', () => setInking(true));
-  cancelPen.addEventListener('click', () => { setInking(false); clearInk(); live(); });
+  cancelPen.addEventListener('click', () => { setInking(false); clearInk(); if (still.hidden) live(); }); // a taken photo stays
+  // Camera button: freeze the view to a photo, then circle it or ask; Retake goes back to the live camera.
+  shutter.addEventListener('click', () => {
+    video.pause();
+    freeze();
+    instruction.textContent = S.photoTaken;
+  });
+  retake.addEventListener('click', () => {
+    live();
+    instruction.textContent = S.idle;
+  });
+  setPhase();
 
   // Pointer position → photo pixels, through the same object-fit: contain the canvas uses.
   function toPhoto(e) {
     const r = ink.getBoundingClientRect();
     const k = Math.min(r.width / ink.width, r.height / ink.height);
-    return [(e.clientX - r.left - (r.width - ink.width * k) / 2) / k, (e.clientY - r.top - (r.height - ink.height * k) / 2) / k];
+    const x = (e.clientX - r.left - (r.width - ink.width * k) / 2) / k;
+    return [card.classList.contains('mirror') ? ink.width - x : x, (e.clientY - r.top - (r.height - ink.height * k) / 2) / k];
   }
   ink.addEventListener('pointerdown', (e) => {
     if (!inking) return;
@@ -231,12 +260,18 @@ function boot() {
     still.height = video.videoHeight;
     if (still.width) still.getContext('2d').drawImage(video, 0, 0);
     still.hidden = false;
+    setPhase();
+  }
+  // Camera phase until a photo is taken; then photo phase (retake / circle / ask) until the camera goes live again.
+  function setPhase() {
+    $('run-screen').dataset.phase = still.hidden ? 'camera' : 'photo';
   }
   function live() {
     clearOverlay();
     clearInk();
     label.hidden = true;
     still.hidden = true;
+    setPhase();
     return video.play().catch(() => {});
   }
 
@@ -245,7 +280,7 @@ function boot() {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
-    for (const b of [send, mic, checkIn, didntWork, broken, pen]) b.disabled = on;
+    for (const b of [send, mic, checkIn, didntWork, broken, pen, flip, shutter, retake]) b.disabled = on;
     if (on) {
       instruction.textContent = S.looking;
       stepN.hidden = true;

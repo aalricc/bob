@@ -27,6 +27,9 @@ p, h1, h2 { margin: 0; }
 .ring { width: 9px; height: 9px; border: 2.2px solid currentColor; margin-top: 6px; border-radius: 50%; }
 .toggles { display: flex; gap: 8px; }
 .pill { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: #c9cdd4; font-size: 15px; cursor: pointer; white-space: nowrap; }
+#sound-toggle { display: inline-flex; align-items: center; padding: 8px 12px; }
+#sound-toggle[aria-pressed="true"] .off, #sound-toggle[aria-pressed="false"] .on { display: none; }
+.cam.mirror video, .cam.mirror canvas { transform: scaleX(-1); } /* selfie camera: show it like a mirror */
 .pill[aria-pressed="true"] { color: var(--text); border-color: #4a505b; }
 
 /* Layout */
@@ -70,6 +73,17 @@ p, h1, h2 { margin: 0; }
 .round { position: absolute; top: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(20, 22, 26, .82); color: var(--text); cursor: pointer; }
 .round-right { right: 12px; }
 .round-left { left: 12px; }
+.round-below { top: 64px; }
+.round-below2 { top: 116px; }
+#retake { background: var(--yellow); color: #14161a; }
+/* Two phases: "camera" is a plain camera with a shutter; "photo" (after the shutter) shows retake, circle and ask. */
+.shutter { position: absolute; bottom: 14px; left: 50%; width: 64px; height: 64px; margin-left: -32px; display: grid; place-items: center; padding: 0; border: 4px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, .25); cursor: pointer; }
+.shutter span { width: 44px; height: 44px; border-radius: 50%; background: #fff; }
+.shutter:active span { transform: scale(.9); }
+.shutter:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.shutter:disabled { opacity: .5; }
+[data-phase="camera"] :is(#pen, #retake, #turn-label, #quick-broken, #ask, #check-in, #didnt-work, .divider, .chip-badge) { display: none; }
+[data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
 
 /* What to do */

@@ -54,6 +54,8 @@ try {
   await page.screenshot({ path: join(OUT, '00-start.png') });
   await page.getByTestId('start').click(); // the camera turns on only after Start
   await page.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+  assert.ok(!(await page.getByTestId('quick-broken').isVisible()), 'the camera screen has no ask controls');
+  await page.getByTestId('shutter').click(); // take the photo, then circle / ask
   assert.ok(await page.getByTestId('quick-broken').isVisible(), "idle shows Something's broken");
 
   // Pen: circle something on the frozen photo; the red circle is burned into the JPEG that is sent.
@@ -130,6 +132,7 @@ try {
   await talk.goto(base);
   await talk.getByTestId('start').click();
   await talk.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+  await talk.getByTestId('shutter').click();
   await talk.locator('#mic').click();
   await talk.waitForFunction(() => document.getElementById('mic').textContent === 'Stop talking');
   const ws = await talk.evaluate(() => ({ url: window.__ws[0].url, first: window.__ws[0].sent[0] }));
