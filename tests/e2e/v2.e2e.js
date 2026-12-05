@@ -1,0 +1,97 @@
+// E2E with the scripted provider: ask → circle + arrow → Check In → step 2 → Check In → done.
+// Writes screenshots + run.json to evidence/v2/scripted/. Exits 1 on any failure.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from '../../backend/server.js';
+import { createScripted } from '../fixtures/scripted-provider.js';
+
+const OUT = new URL('../../evidence/v2/scripted/', import.meta.url).pathname;
+const GUIDE = Array.from({ length: 300 }, (_, i) => `${i + 1}. Line ${i + 1} of the guide.`).join('\n');
+const step = (n, text, box) => ({ step_number: n, instruction_text: text, target_box: box, arrow_direction: 'top', source_badge: 'Official Manual', expected_result: 'The screen changes.' });
+
+const provider = createScripted({
+  spot: { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', identified: true },
+  fetch: { found: true, source_url: 'https://education.ti.com/guidebook.pdf', guide_text: GUIDE },
+  slice: [
+    { code: 'print("\\n".join(GUIDE_TEXT.split("\\n")[10:40]))' },
+    { code: '', step: step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]) },
+    { code: '', step: step(2, 'Now press the graph button, top right.', [250, 700, 330, 820]) },
+  ],
+  verify: [
+    { worked: true, all_done: false, sees: '2nd is active', target_box: [] },
+    { worked: true, all_done: true, sees: 'the graph screen', target_box: [] },
+  ],
+});
+
+const guidesDir = await mkdtemp(join(tmpdir(), 'bob-e2e-'));
+const server = createServer({ provider, guidesDir });
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const run = { started: new Date().toISOString(), provider: 'scripted', steps: [] };
+let failed = false;
+
+try {
+  await mkdir(OUT, { recursive: true });
+  const page = await (await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 400, height: 860 } })).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('response', async (res) => {
+    if (res.url().endsWith('/api/bob')) run.steps.push(await res.json());
+  });
+  const instruction = page.getByTestId('instruction');
+  const overlayPixels = () => page.getByTestId('overlay').evaluate((c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+
+  await page.goto(base);
+  await page.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+
+  await page.getByTestId('ask-input').fill('How do I draw a graph?');
+  await page.getByTestId('ask-send').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Press the blue'));
+  run.overlayPixelsStep1 = await overlayPixels();
+  assert.ok(run.overlayPixelsStep1 > 500, `circle + arrow drawn (${run.overlayPixelsStep1} px)`);
+  assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
+  assert.ok(await page.getByTestId('check-in').isVisible());
+  await page.getByTestId('judge').locator('summary').click();
+  await page.screenshot({ path: join(OUT, '01-step1.png') });
+
+  await page.getByTestId('check-in').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
+  run.overlayPixelsStep2 = await overlayPixels();
+  assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
+  await page.screenshot({ path: join(OUT, '02-step2.png') });
+
+  await page.getByTestId('check-in').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=check-in]').hidden);
+  assert.equal(run.steps.at(-1).status, 'done');
+  assert.ok((await instruction.textContent()).length > 0, 'done message shown');
+  await page.screenshot({ path: join(OUT, '03-done.png') });
+
+  assert.deepEqual(run.steps.map((s) => s.status), ['step', 'step', 'done']);
+  const modelRoutes = provider.routes().filter((r) => r !== 'speak'); // speak = Gemini TTS for each reply
+  assert.deepEqual(modelRoutes, ['spot', 'fetch', 'slice', 'slice', 'verify', 'slice', 'verify']);
+  assert.deepEqual(errors, [], 'no page errors');
+  run.routes = provider.routes();
+  run.result = 'pass';
+  console.log('e2e PASS: ask → circle + arrow → Check In → step 2 → Check In → done');
+} catch (e) {
+  failed = true;
+  run.result = 'fail';
+  run.error = e.message;
+  console.error('e2e FAIL:', e.message);
+} finally {
+  run.finished = new Date().toISOString();
+  await writeFile(join(OUT, 'run.json'), JSON.stringify(run, null, 2)).catch(() => {});
+  await browser.close();
+  server.close();
+  await rm(guidesDir, { recursive: true, force: true });
+  process.exitCode = failed ? 1 : 0;
+}

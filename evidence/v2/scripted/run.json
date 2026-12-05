@@ -1,0 +1,131 @@
+{
+  "started": "2026-12-05T01:57:32.079Z",
+  "provider": "scripted",
+  "steps": [
+    {
+      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "status": "step",
+      "step_number": 1,
+      "instruction_text": "Press the blue 2nd button, top left.",
+      "target_box": [
+        450,
+        300,
+        550,
+        420
+      ],
+      "arrow_direction": "top",
+      "source_badge": "Official Manual",
+      "message": "",
+      "trace": [
+        {
+          "stage": 2,
+          "route": "spot",
+          "model": "gemini-4-hydrogen",
+          "level": "low",
+          "status": "ok",
+          "ms": 1,
+          "note": ""
+        },
+        {
+          "stage": 3,
+          "route": "fetch",
+          "model": "gemini-4-neon",
+          "level": "low",
+          "status": "ok",
+          "ms": 0,
+          "note": "tier 1 manual"
+        },
+        {
+          "stage": 4,
+          "route": "slice",
+          "model": "gemini-4-hydrogen",
+          "level": "medium",
+          "status": "ok",
+          "ms": 0,
+          "note": "iter 1 slice 0/8183 chars"
+        },
+        {
+          "stage": 4,
+          "route": "slice",
+          "model": "gemini-4-hydrogen",
+          "level": "medium",
+          "status": "ok",
+          "ms": 0,
+          "note": "iter 2 slice 780/8183 chars"
+        }
+      ]
+    },
+    {
+      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "status": "step",
+      "step_number": 2,
+      "instruction_text": "Now press the graph button, top right.",
+      "target_box": [
+        250,
+        700,
+        330,
+        820
+      ],
+      "arrow_direction": "top",
+      "source_badge": "Official Manual",
+      "message": "",
+      "trace": [
+        {
+          "stage": 6,
+          "route": "verify",
+          "model": "gemini-4-hydrogen",
+          "level": "medium",
+          "status": "ok",
+          "ms": 0,
+          "note": ""
+        },
+        {
+          "stage": 4,
+          "route": "slice",
+          "model": "gemini-4-hydrogen",
+          "level": "medium",
+          "status": "ok",
+          "ms": 0,
+          "note": "iter 1 slice 0/8183 chars"
+        }
+      ]
+    },
+    {
+      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "status": "done",
+      "step_number": 0,
+      "instruction_text": "",
+      "target_box": [],
+      "arrow_direction": "none",
+      "source_badge": "Official Manual",
+      "message": "All done. Nice work!",
+      "trace": [
+        {
+          "stage": 6,
+          "route": "verify",
+          "model": "gemini-4-hydrogen",
+          "level": "medium",
+          "status": "ok",
+          "ms": 0,
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "overlayPixelsStep1": 10534,
+  "overlayPixelsStep2": 10533,
+  "routes": [
+    "spot",
+    "fetch",
+    "slice",
+    "slice",
+    "speak",
+    "verify",
+    "slice",
+    "speak",
+    "verify",
+    "speak"
+  ],
+  "result": "pass",
+  "finished": "2026-12-05T01:57:34.222Z"
+}
