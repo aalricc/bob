@@ -71,8 +71,8 @@ Cloud Run sets `PORT` itself. The server listens on `0.0.0.0:$PORT` and serves t
 
 ## On the day
 
-1. **Run the TI-84 once before the demo so its guide is cached.** Open BoB, point it at the calculator and ask anything. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
-2. `npm run check` → `ALL OK`.
+1. `npm run check` → `ALL OK`.
+2. **Run the TI-84 once before the demo so its guide is cached.** Open BoB, point it at the calculator and ask anything. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
 3. Open the Cloud Run URL (or `npm run phone`) on the phone and allow camera and microphone.
 4. Demo: point at the TI-84 → ask "How do I work out 12 times 7?" → follow the circle and arrow → **Check In** after each step → done.
 5. Open **Judge view** to show the trace: every stage, model, thinking level, timing, and how few guide characters each RLM slice read.
