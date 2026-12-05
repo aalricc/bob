@@ -5,7 +5,7 @@ import { BobError } from '../contracts/errors.js';
 import { bobBody, reply } from '../contracts/common.js';
 import { log } from '../contracts/log.js';
 import { validate } from '../contracts/validate.js';
-import { checkRules, looksLikeOrders } from '../rules/index.js';
+import { checkRules, looksLikeOrders, plainText } from '../rules/index.js';
 import { getGuide, listIds } from '../fetch/cache.js';
 import * as fetchStage from '../fetch/index.js';
 import * as spotStage from '../spot/index.js';
@@ -102,8 +102,10 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     // Stage 2: only until the device is known.
     if (!s.device_id) {
       const spot = await spotStage.run({ image, user_text, knownIds: await listIds(ctx.guidesDir) }, ctx);
-      if (!spot.identified) return send('need_photo', { message: 'Show me the label with the model name.' });
-      Object.assign(s, { device_id: spot.device_id, make: spot.make, model: spot.model, screen_state: spot.screen_state, look: spot.look });
+      // What the model read off the photo is untrusted text: a sticker can say anything. Cleaned before it is reused.
+      const [make, model] = [plainText(spot.make, 80), plainText(spot.model, 80)];
+      if (!spot.identified || !model) return send('need_photo', { message: 'Show me the label with the model name.' });
+      Object.assign(s, { device_id: spot.device_id, make, model, screen_state: plainText(spot.screen_state, 300), look: plainText(spot.look, 240) });
     }
     // BoB's picture of the device: drawn in the background the first time, then read from the cache on every tap.
     s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);

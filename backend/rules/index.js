@@ -55,3 +55,14 @@ export function checkRules(text) {
   }
   return { blocked: false };
 }
+
+/**
+ * Text the model wrote about a photo (make, model, what this edition looks like, the screen), cleaned before it goes into
+ * another prompt or is saved for every later user: one line, plain characters only, at most `max`, and '' if it reads
+ * like orders to a model. A sticker or screen in the photo can say anything; this is what keeps it from reaching the
+ * drawing prompt and the shared cache.
+ */
+export function plainText(text, max) {
+  const one = String(text ?? '').replace(/[^\p{L}\p{N} .,;:'"()/&+%°-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  return looksLikeOrders(one) || looksLikeOrders(String(text ?? '')) ? '' : one;
+}

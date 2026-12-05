@@ -235,7 +235,9 @@ function boot() {
     });
   });
   // Open a camera, stop the old one, and mirror it when it is a selfie camera. The flip button shows only with 2+ cameras.
+  let lastVideo = null; // the constraints in use, to reopen the same camera
   async function openCamera(video_) {
+    lastVideo = video_;
     const stream = await navigator.mediaDevices.getUserMedia({ video: video_, audio: false });
     video.srcObject?.getTracks().forEach((t) => t.stop());
     video.srcObject = stream;
@@ -328,8 +330,21 @@ function boot() {
   function setPhase() {
     const shot = still.hidden ? 'camera' : 'photo';
     $('run-screen').dataset.phase = mode === 'stuck' ? `stuck-${shot}` : mode || shot;
+    if (mode === 'guide' || mode === 'ready') stopCamera(); // the picture is on screen, not the camera: the camera light goes off
     focusPrimary();
   }
+  // The last frame stays on the paused video, so a photo already taken can still be sent after the camera stops.
+  function stopCamera() {
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+  }
+  function cameraLive() {
+    return video.srcObject?.getVideoTracks()[0]?.readyState === 'live';
+  }
+  // A page in the background must not keep the camera on; it comes back when the camera is needed again.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return stopCamera();
+    if (/camera$/.test($('run-screen').dataset.phase) && !$('run-screen').hidden) live();
+  });
   // Keyboard users: when the focused control disappears or is disabled, move focus to the phase's main control.
   function focusPrimary() {
     const a = document.activeElement;
@@ -348,12 +363,13 @@ function boot() {
     mode = m;
     setPhase();
   }
-  function live() {
+  async function live() {
     clearOverlay();
     clearInk();
     label.hidden = true;
     still.hidden = true;
     setPhase();
+    if (lastVideo && !cameraLive()) await openCamera(lastVideo).catch(() => { instruction.textContent = S.noCamera; });
     return video.play().catch(() => {});
   }
 

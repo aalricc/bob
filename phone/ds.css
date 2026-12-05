@@ -244,3 +244,5 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .listening #ask-send { order: 1; background: var(--card-2); border-color: var(--edge); color: var(--text); }
 .listening #mic { order: 2; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .listening #mic::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 2px; background: currentColor; }
+/* Flip sits in the top-right slot when Circle is not shown (the camera phases); it only drops below Circle otherwise. */
+[data-phase$="camera"] #flip-camera { top: 12px; }
