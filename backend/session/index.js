@@ -28,7 +28,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
     if (problems.length) throw new BobError('bad_request', problems.join('; '), { component: 'session', stage: 1 });
-    if (body.action === 'check_in' && !body.image) throw new BobError('bad_request', 'check_in needs an image', { component: 'session', stage: 6 });
+    if (body.action !== 'ask' && !body.image) throw new BobError('bad_request', `${body.action} needs an image`, { component: 'session', stage: 6 });
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
@@ -78,6 +78,11 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     const showStep = (out, extra = '') => {
       const step = out.step;
+      if (step.finished && s.history.length) {
+        s.step = null;
+        s.done = true;
+        return send('done', { message: step.instruction_text || 'All done. Nice work!', source_badge: step.source_badge });
+      }
       const ruled = checkRules(step.instruction_text);
       if (ruled.blocked) {
         log('rules', 5, `blocked a step (${ruled.rule}) before it was shown`);
@@ -93,8 +98,18 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       return showStep(out);
     };
 
+    // "I'm not sure": stage 7 with what the person says is wrong.
+    if (action === 'help' && s.step) return rescue('');
+
     // Rescue trigger: an active step, and two fails or "that didn't work".
     if (s.step && (s.fails >= 2 || RESCUE_RE.test(user_text))) return rescue('');
+
+    // "Done, next step": trust the person, skip the photo check, and slice the next step on the fresh photo.
+    if (action === 'done' && s.step) {
+      s.history.push(s.step);
+      s.fails = 0;
+      return showStep(await sliceStage.run({ session: s, image, screen_state: '' }, ctx));
+    }
 
     if (action === 'check_in' && s.step) {
       const v = await verifyStage.run({ image, goal: s.goal, step: s.step }, ctx);
@@ -114,7 +129,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       return send('step', { step_number, instruction_text, arrow_direction, source_badge, target_box: v.target_box, message: 'Not quite, try once more.' });
     }
 
-    // Ask (or a check-in with nothing to check): start the goal over at step 1.
+    // Ask (or done / help / check-in with no step yet): start the goal over at step 1.
     Object.assign(s, { goal: user_text || DEFAULT_GOAL, history: [], fails: 0, done: false, step: null });
     return showStep(await sliceStage.run({ session: s, image, screen_state: s.screen_state }, ctx));
   }

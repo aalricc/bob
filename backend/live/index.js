@@ -9,8 +9,9 @@ You are BoB, a calm, friendly helper who guides a person through using or fixing
 Speak in whatever language or style the person uses (English, Singlish, Mandarin, Malay, Tamil and others), short and plain, one idea at a time.
 You do not know the steps yourself. Always get them from your tools:
 - next_step: call it when the person wants to do something NEW with the device (a new task or question), or wants to start. Pass their goal in their words. It starts a fresh walkthrough, so do not call it for a question about the step they are on.
-- check_in: call it when the person says they did the step (for example "ok", "done", "can already").
-- didnt_work: call it when the person says it did not work, is stuck, sees an error, is confused by the current step, or asks why.
+- done: call it when the person says they did the step (for example "ok", "done", "can already", "next").
+- check_in: call it only when the person asks you to check or look at whether they did it right.
+- didnt_work: call it when the person says it did not work, is stuck, is not sure, sees an error, is confused by the current step, or asks why. Pass what they said.
 While a tool is working, you may say one short line like "Let me check the manual" and then wait.
 When a tool answers, say its "instruction" in the person's language, in your own short words, without adding steps of your own.
 A yellow circle and arrow on their screen show where to press, so you may say "the key I circled".
@@ -28,8 +29,9 @@ export const TOOLS = [
   tool('next_step', 'Start a new walkthrough for a new task or question: returns step 1 from the device manual, with a circle on the screen.', {
     question: { type: 'STRING', description: "The person's question or goal, in their words." },
   }),
-  tool('check_in', 'The person says they did the step: take a new photo and check it worked.'),
-  tool('didnt_work', 'The person says it did not work, is stuck or asks why: find the cause and give a fix.', {
+  tool('done', 'The person says they did the step: go straight to the next step (no photo check).'),
+  tool('check_in', 'The person asks you to check their work: take a new photo and compare it with what the step should show.'),
+  tool('didnt_work', 'The person is not sure, is stuck, says it did not work or asks why: find the cause and give a fix.', {
     what_happened: { type: 'STRING', description: 'What the person said went wrong.' },
   }),
 ];

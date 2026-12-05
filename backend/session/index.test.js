@@ -173,3 +173,29 @@ test('unseen device, slow guide search: step 1 comes from the photo; the search 
   assert.equal(b.source_badge, 'Official Manual');
   assert.equal(provider.routes().filter((r) => r === 'fetch').length, 1, 'one search, shared');
 });
+
+test('"Done, next step": no photo check; the next step comes from slice; a finished step ends the walkthrough', async () => {
+  const { provider, handle } = await setup({
+    spot: SPOT,
+    fetch: { found: true, source_url: 'u', guide_text: GUIDE },
+    slice: [final(1), final(2), { code: '', step: { ...step(3, 'The answer is on the screen. You are done.'), target_box: [], finished: true } }],
+  });
+  const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
+  const b = await handle({ action: 'done', image: IMG, session_id: a.session_id });
+  assert.equal(b.status, 'step');
+  assert.equal(b.step_number, 2);
+  const c = await handle({ action: 'done', image: IMG, session_id: a.session_id });
+  assert.equal(c.status, 'done');
+  assert.equal(c.message, 'The answer is on the screen. You are done.');
+  assert.ok(!provider.routes().includes('verify'), 'done never runs the photo check');
+});
+
+test('"I\'m not sure" sends what the person said to rescue; done/help need a photo', async () => {
+  const { provider, handle } = await setup({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, slice: final(1), rescue: final(1, 'Press 2nd first, then x-1, top left.') });
+  const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
+  const b = await handle({ action: 'help', image: IMG, user_text: 'I cannot find the matrix menu', session_id: a.session_id });
+  assert.equal(b.instruction_text, 'Press 2nd first, then x-1, top left.');
+  assert.ok(provider.calls.some((c) => c.route === 'rescue' && JSON.stringify(c.parts).includes('cannot find the matrix menu')));
+  await assert.rejects(handle({ action: 'done', session_id: a.session_id }), { code: 'bad_request' });
+  await assert.rejects(handle({ action: 'help', session_id: a.session_id }), { code: 'bad_request' });
+});

@@ -136,6 +136,7 @@ The step: one action only, plain short English, at most 20 words a sentence. Des
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, around the one thing to touch; [] if nothing on the photo to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
+finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const FALLBACK_SYSTEM = `${UNTRUSTED_RULE}
@@ -145,6 +146,7 @@ The step: one action only, plain short English, at most 20 words a sentence. Des
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo; [] if nothing to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
+finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const SUB_SCHEMA = obj({ answer: str(2000) });

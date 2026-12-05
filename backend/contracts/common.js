@@ -15,17 +15,22 @@ export const ARROWS = ['top-left', 'top', 'top-right', 'left', 'right', 'bottom-
 export const BADGES = ['Official Manual', 'Video Guide', 'Web Guide', 'Reading your device'];
 
 // Stage 5 output, plus what the next photo should show (used by stage 6).
-export const STEP = obj({
+const STEP_FIELDS = {
   step_number: int(1, 99),
   instruction_text: str(240),
   target_box: BOX_OR_NONE,
   arrow_direction: oneOf(ARROWS),
   source_badge: oneOf(BADGES),
   expected_result: str(240),
-});
+  // true when the photo already shows the goal reached: BoB says "done" instead of giving another step.
+  finished: bool(),
+};
+export const STEP = obj(STEP_FIELDS, Object.keys(STEP_FIELDS).filter((k) => k !== 'finished'));
 
 export const bobBody = obj(
-  { image: str(400000), user_text: str(300), session_id: str(40), action: oneOf(['ask', 'check_in']) },
+  // ask: a new goal. done: the person says the step is done (no photo check). help: "I'm not sure", with what is wrong.
+  // check_in: the person asks BoB to check the step against a photo (stage 6).
+  { image: str(400000), user_text: str(300), session_id: str(40), action: oneOf(['ask', 'done', 'help', 'check_in']) },
   ['action'],
 );
 
