@@ -1,5 +1,5 @@
 // Plain fetch to the Gemini Interactions API. No SDK. Shapes from aistudio.google.com/docs (read 2026-12-05); `npm run check` proves them.
-import { API, LIVE, VOICE } from '../../config/models.js';
+import { API, DIAGRAM, LIVE, VOICE } from '../../config/models.js';
 import { BobError } from '../../contracts/errors.js';
 
 export const name = 'gemini';
@@ -104,6 +104,24 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     return { audio: Buffer.from(audio.data, 'base64'), mime: audio.mime_type ?? 'audio/wav' };
   }
 
+  // Image generation (aistudio.google.com/docs/image-generation): the photo as reference + a prompt → one JPEG, base64.
+  async function draw({ prompt, image }, { signal, diagram = DIAGRAM } = {}) {
+    const where = { component: 'diagram' };
+    const content = await post(
+      {
+        model: diagram.model,
+        input: [{ type: 'text', text: prompt }, ...(image ? [toBlock({ image })] : [])],
+        response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: diagram.aspect_ratio, image_size: diagram.image_size },
+        store: false,
+      },
+      where,
+      signal ?? AbortSignal.timeout(diagram.ms),
+    );
+    const picture = content.findLast((b) => b.type === 'image');
+    if (!picture?.data) throw new BobError('upstream', 'no image in the reply', where);
+    return picture.data;
+  }
+
   // Voice design (aistudio.google.com/docs/voice-design): makes a stored voice from a description, returns its voice_... id.
   async function designVoice(voice = VOICE) {
     const where = { component: 'speak' };
@@ -156,5 +174,5 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     return body.name;
   }
 
-  return { name, send, speak, designVoice, liveToken };
+  return { name, send, speak, draw, designVoice, liveToken };
 }

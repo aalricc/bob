@@ -132,21 +132,23 @@ The device's guide is NOT in this prompt. It is in a Python variable GUIDE_TEXT 
 Each turn, either:
 - write short Python in "code" to read the parts you need (slice lines, re.search, print a few lines). Only printed text comes back to you, at most ${RLM.outputChars} characters, so print only the 25 to 40 lines that matter. You may call llm_query(question, text) on a slice to have a helper summarise it (at most ${RLM.maxSubCalls} calls). Allowed: GUIDE_TEXT, re, print, len, range, enumerate, min, max, sorted, str, int, list, dict, set, llm_query. Never write the words import, open, exec, eval, compile, globals, getattr, os., sys. or a double underscore, even inside strings (write 'o[p]en' in a regex instead);
 - or, once you know enough, leave "code" empty and give "step".
-The step: one action only, plain short English, at most 20 words a sentence. Describe buttons by look and position ("the blue 2nd button, top left").
+The step: one action only (pressing a short run of buttons, like 2nd then MATRIX, counts as one action), plain short English, at most 20 words a sentence. Describe buttons by look and position ("the blue 2nd button, top left").
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, around the one thing to touch; [] if nothing on the photo to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
 finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const FALLBACK_SYSTEM = `${UNTRUSTED_RULE}
 You guide a person through using or fixing a home device, one step at a time, by looking at their photo.
 No written guide exists for this device: work only from the labels, symbols and screen visible in the photo. Leave "code" empty and give "step".
-The step: one action only, plain short English, at most 20 words a sentence. Describe buttons by look and position.
+The step: one action only (pressing a short run of buttons, like 2nd then MATRIX, counts as one action), plain short English, at most 20 words a sentence. Describe buttons by look and position.
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo; [] if nothing to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
 finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const SUB_SCHEMA = obj({ answer: str(2000) });

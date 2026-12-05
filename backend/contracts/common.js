@@ -24,8 +24,11 @@ const STEP_FIELDS = {
   expected_result: str(240),
   // true when the photo already shows the goal reached: BoB says "done" instead of giving another step.
   finished: bool(),
+  // Button ids from BoB's picture of the device, in press order; they are circled and numbered there.
+  keys: arr(str(24), 6),
 };
-export const STEP = obj(STEP_FIELDS, Object.keys(STEP_FIELDS).filter((k) => k !== 'finished'));
+const OPTIONAL = ['finished', 'keys'];
+export const STEP = obj(STEP_FIELDS, Object.keys(STEP_FIELDS).filter((k) => !OPTIONAL.includes(k)));
 
 export const bobBody = obj(
   // ask: a new goal. done: the person says the step is done (no photo check). help: "I'm not sure", with what is wrong.
@@ -48,6 +51,8 @@ export function reply(session_id, status, fields = {}, trace = []) {
     arrow_direction: fields.arrow_direction ?? 'none',
     source_badge: fields.source_badge ?? '',
     message: fields.message ?? '',
+    diagram: fields.diagram ?? '', // the URL of BoB's picture of the device, once it is drawn
+    marks: fields.marks ?? [], // boxes on that picture to circle, in press order (numbered when more than one)
     trace,
   };
 }

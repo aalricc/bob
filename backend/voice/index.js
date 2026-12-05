@@ -11,22 +11,23 @@ const AUDIO_TYPES = /^audio\/(webm|ogg|wav|m4a|mpeg|mp3|aac|flac)$/;
 const SYSTEM = `${UNTRUSTED_RULE}\nWrite down exactly what the person says in the recording, as plain text. If nothing is said, return "".`;
 
 // Returns undefined when the provider cannot speak, so the server simply has no voice routes.
-// The designed voice id is saved next to the guides (GUIDES_DIR, a bucket on Cloud Run), so it is made once, not per start.
+// One voice for good: a pinned id (BOB_VOICE_ID) wins; else the id saved next to the guides (GUIDES_DIR, a bucket on
+// Cloud Run); only if neither exists is a voice designed, once. Every new design sounds different, so never redesign one.
 const VOICE_FILE = '_voice.json';
-const MAX_AGE_MS = 300 * 24 * 3600 * 1000; // stored voices expire after a year; remake well before that
 
-export function createVoice({ provider, callModel, guidesDir, voice = VOICE }) {
+export function createVoice({ provider, callModel, guidesDir, voice = VOICE, pinned = '' }) {
   if (!provider.speak) return undefined;
   let voiceId; // a promise: the designed id, or '' for the prebuilt fallback
 
   async function designed() {
+    if (pinned) return pinned;
     if (!voice.design || !provider.designVoice || !guidesDir) return '';
     const file = join(guidesDir, VOICE_FILE);
     const saved = await readFile(file, 'utf8').then(JSON.parse).catch(() => null);
-    if (saved?.id && saved.prompt === voice.design.prompt && Date.now() - saved.created < MAX_AGE_MS) return saved.id;
+    if (saved?.id) return saved.id;
     const id = await provider.designVoice(voice);
     await writeFile(file, JSON.stringify({ id, prompt: voice.design.prompt, created: Date.now() }));
-    log('speak', 5, `designed voice ${id} saved`);
+    log('speak', 5, `designed voice ${id} saved; pin it for good with the env var BOB_VOICE_ID=${id}`);
     return id;
   }
 

@@ -25,7 +25,42 @@ export function toView(r) {
     judge: { calls: r.trace || [] },
     speak: r.status === 'step' ? [r.message, text].filter(Boolean).join(' ') : message,
     badge: r.source_badge || '',
+    diagram: r.diagram || '', // BoB's picture of the device, once drawn; it stays on screen for the whole guide
+    marks: r.status === 'step' ? (r.marks || []) : [],
   };
+}
+
+/**
+ * On BoB's picture of the device: a yellow ring round each button to press, numbered 1, 2, 3… when there is more than
+ * one (the press order). marks = [[ymin,xmin,ymax,xmax], ...] in 0–1000 of the picture. Draws on top of what is there.
+ */
+export function drawMarks(ctx, marks, w, h) {
+  const lw = Math.max(4, Math.min(w, h) / 120);
+  const r = Math.max(14, Math.min(w, h) / 32); // number badge radius
+  ctx.save();
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = YELLOW;
+  ctx.shadowColor = 'rgba(0,0,0,.6)';
+  ctx.shadowBlur = lw;
+  marks.forEach(([y0, x0, y1, x1], i) => {
+    const [top, left, bottom, right] = [(y0 / 1000) * h, (x0 / 1000) * w, (y1 / 1000) * h, (x1 / 1000) * w];
+    const pad = lw * 1.5;
+    ctx.beginPath();
+    ctx.ellipse((left + right) / 2, (top + bottom) / 2, (right - left) / 2 + pad, (bottom - top) / 2 + pad, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (marks.length < 2) return;
+    const bx = Math.max(r, left - r * 0.4), by = Math.max(r, top - r * 0.4);
+    ctx.fillStyle = YELLOW;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#14161a';
+    ctx.font = `800 ${Math.round(r * 1.3)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), bx, by + 1);
+  });
+  ctx.restore();
 }
 
 /**
@@ -127,6 +162,7 @@ function boot() {
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
   const player = new Audio();
+  const picture = new Image();
   let sessionId = '';
   let busy = false;
   let soundOn = true;
@@ -297,7 +333,7 @@ function boot() {
 
   function render(view) {
     const step = view.status === 'step';
-    instruction.textContent = step ? view.arrow.label : view.status === 'ready' ? S.idle : S.again;
+    instruction.textContent = step ? view.arrow.label : view.status === 'ready' ? S.whatNeed : S.again;
     stepN.hidden = !step;
     stepN.textContent = `${S.stepN} ${view.step.n}`;
     badge.textContent = view.badge;
@@ -309,8 +345,31 @@ function boot() {
     overlay.width = video.videoWidth || overlay.clientWidth;
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
+    showDiagram(view.diagram, view.marks);
     if (view.speak && !talk?.on) speak(view.speak); // during a Live chat, Live says it in the person's language
     if (view.status === 'ready') input.focus(); // BoB just asked "what do you need help with?"
+  }
+
+  // BoB's picture of the device under the instruction, with this step's buttons circled. Hidden until it is drawn.
+  async function showDiagram(url, marks) {
+    const box = $('diagram'), c = $('diagram-canvas');
+    if (!url) return void (box.hidden = true);
+    try {
+      if (picture.dataset.url !== url) {
+        picture.src = url;
+        await picture.decode();
+        picture.dataset.url = url;
+      }
+      c.width = picture.naturalWidth;
+      c.height = picture.naturalHeight;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(picture, 0, 0);
+      drawMarks(ctx, marks, c.width, c.height);
+      c.setAttribute('aria-label', S.diagramAlt);
+      box.hidden = false;
+    } catch {
+      box.hidden = true; // no picture: the arrow on the photo still shows the step
+    }
   }
 
   function renderJudge(view) {
@@ -329,19 +388,25 @@ function boot() {
     $('judge-rows').replaceChildren(...rows);
   }
 
-  // Gemini voice first; the browser voice if the server has none or it fails.
+  // Always BoB's one Gemini voice: a failed call is tried once more, then the text just stays on screen. The browser
+  // voice is used only when the server has no voice at all (404), so the voice never switches mid-session.
   async function speak(text) {
     if (!soundOn) return;
     player.pause();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    try {
-      const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-      if (!res.ok) throw new Error(res.status);
-      URL.revokeObjectURL(player.src);
-      player.src = URL.createObjectURL(await res.blob());
-      if (soundOn) await player.play();
-    } catch {
-      if (soundOn && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    for (let tries = 0; tries < 2; tries++) {
+      try {
+        const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+        if (res.status === 404) {
+          if (soundOn && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+          return;
+        }
+        if (!res.ok) throw new Error(res.status);
+        URL.revokeObjectURL(player.src);
+        player.src = URL.createObjectURL(await res.blob());
+        if (soundOn) await player.play().catch(() => {}); // a blocked autoplay is not a reason to call TTS again
+        return;
+      } catch {}
     }
   }
 
@@ -378,7 +443,8 @@ function boot() {
       render(view);
       renderJudge(view);
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
-      if (reply.status !== 'step') live();
+      // ready ("what do you need help with?") keeps the photo, so the Ask box stays on screen for the answer.
+      if (reply.status !== 'step' && reply.status !== 'ready') live();
       else if (keepCamera) video.play().catch(() => {}); // the arrow stays on until the next reply
       return reply;
     } catch {
@@ -422,6 +488,7 @@ function boot() {
     rec.interimResults = false;
     rec.onresult = (e) => {
       input.value = e.results[0][0].transcript.trim();
+      if (!input.value) return void showSays(S.sayAgain); // they spoke: never treat silence as an empty Ask
       $('ask').requestSubmit(); // the submit handler decides: a new question, or what is wrong after "I'm not sure"
     };
     rec.onend = () => { mic.textContent = S.mic; };
@@ -505,6 +572,7 @@ function boot() {
         try {
           talk = makeTalk();
           await talk.start();
+          video.play().catch(() => {}); // Live watches the camera; the taken photo stays on screen until the next reply
           return;
         } catch {
           talkPlayer?.close();

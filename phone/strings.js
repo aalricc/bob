@@ -11,6 +11,8 @@ export const S = {
   whatToDo: 'What to do',
   idle: 'Point at what is wrong, then tap the camera button.',
   photoTaken: 'Circle the problem if you like, then ask.',
+  whatNeed: 'Type or say what you need help with.',
+  diagramAlt: 'Picture of your device. The buttons to press are circled.',
   again: 'Circle something else and ask, or tell me what is wrong.',
   looking: 'Let me look.',
   lookingChip: 'BoB is looking...',

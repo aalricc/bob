@@ -13,13 +13,28 @@ const OUT = new URL('../../evidence/v2/scripted/', import.meta.url).pathname;
 const GUIDE = Array.from({ length: 300 }, (_, i) => `${i + 1}. Line ${i + 1} of the guide.`).join('\n');
 const step = (n, text, box) => ({ step_number: n, instruction_text: text, target_box: box, arrow_direction: 'top', source_badge: 'Official Manual', expected_result: 'The screen changes.' });
 
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+// BoB's drawn picture of the device: a plain grey "calculator" JPEG made in the browser (the real one comes from Nano Banana).
+const picture = await (await browser.newPage()).evaluate(() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 300, height: 400 });
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, 300, 400);
+  x.fillStyle = '#555';
+  x.fillRect(40, 20, 220, 360);
+  return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+});
+const KEYS = [{ id: 'second', label: '2nd', box: [500, 150, 540, 300] }, { id: 'graph', label: 'graph', box: [450, 700, 490, 850] }, { id: 'x_inverse', label: 'x⁻¹ / MATRIX', box: [600, 150, 640, 300] }];
+
 const provider = createScripted({
+  draw: picture,
+  keys: { keys: KEYS },
   spot: { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', identified: true },
   fetch: { found: true, source_url: 'https://education.ti.com/guidebook.pdf', guide_text: GUIDE },
   slice: [
     { code: 'print("\\n".join(GUIDE_TEXT.split("\\n")[10:40]))' },
-    { code: '', step: step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]) },
-    { code: '', step: step(2, 'Now press the graph button, top right.', [250, 700, 330, 820]) },
+    { code: '', step: { ...step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]), keys: ['second', 'x_inverse'] } },
+    { code: '', step: { ...step(2, 'Now press the graph button, top right.', [250, 700, 330, 820]), keys: ['graph'] } },
     { code: '', step: { ...step(3, 'The graph is on the screen. You are done.', []), finished: true } },
     { code: '', step: step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]) }, // the Live section's step
   ],
@@ -30,7 +45,6 @@ const guidesDir = await mkdtemp(join(tmpdir(), 'bob-e2e-'));
 const server = createServer({ provider, guidesDir });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const run = { started: new Date().toISOString(), provider: 'scripted', steps: [] };
 let failed = false;
 
@@ -52,6 +66,12 @@ try {
     if (res.url().endsWith('/api/bob')) run.steps.push(await res.json());
   });
   const instruction = page.getByTestId('instruction');
+  const diagramYellow = () => page.getByTestId('diagram-canvas').evaluate((c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 150 && d[i + 2] < 90) n++;
+    return n;
+  });
   const overlayPixels = () => page.getByTestId('overlay').evaluate((c) => {
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     let n = 0;
@@ -101,6 +121,11 @@ try {
   assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
   assert.equal(await page.getByTestId('done').textContent(), 'Done, next step');
   assert.equal(await page.getByTestId('not-sure').textContent(), "I'm not sure");
+  // BoB's picture of the device, with this step's two buttons ringed and numbered 1, 2.
+  await page.getByTestId('diagram').waitFor({ state: 'visible' });
+  run.diagramYellowStep1 = await diagramYellow();
+  assert.ok(run.diagramYellowStep1 > 300, `buttons ringed on the device picture (${run.diagramYellowStep1} px)`);
+  assert.equal(run.steps.at(-1).marks.length, 2, 'two presses → two numbered rings');
   await page.getByTestId('judge-toggle').click();
   assert.ok(await page.getByTestId('judge').isVisible(), 'judge view toggles on');
   await page.screenshot({ path: join(OUT, '02-step1.png'), fullPage: true });
@@ -108,6 +133,8 @@ try {
   await page.getByTestId('done').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
   run.overlayPixelsStep2 = await overlayPixels();
+  assert.deepEqual(run.steps.at(-1).marks, [KEYS[1].box], 'step 2 rings graph only');
+  assert.ok(await page.getByTestId('diagram').isVisible(), 'the picture stays for the whole guide');
   assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
   await page.screenshot({ path: join(OUT, '03-step2.png'), fullPage: true });
 
@@ -122,12 +149,14 @@ try {
 
   await page.getByTestId('done').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=done]').hidden);
+  for (let i = 0; i < 50 && run.steps.length < 5; i++) await page.waitForTimeout(20); // the response listener records it async
   assert.equal(run.steps.at(-1).status, 'done');
   assert.ok((await instruction.textContent()).length > 0, 'done message shown');
   await page.screenshot({ path: join(OUT, '04-done.png'), fullPage: true });
 
   assert.deepEqual(run.steps.map((s) => s.status), ['ready', 'step', 'step', 'step', 'done']);
-  const modelRoutes = provider.routes().filter((r) => r !== 'speak'); // speak = Gemini TTS for each reply
+  const modelRoutes = provider.routes().filter((r) => !['speak', 'draw', 'keys'].includes(r)); // speak = TTS; draw + keys run in the background
+  assert.equal(provider.routes().filter((r) => r === 'draw').length, 1, 'the device is drawn once');
   assert.deepEqual(modelRoutes, ['spot', 'fetch', 'slice', 'slice', 'slice', 'rescue', 'slice'], 'no photo check (verify) on Done');
   const helpBody = JSON.parse(run.requests.find((b) => b.action === 'help') ? JSON.stringify(run.requests.find((b) => b.action === 'help')) : '{}');
   assert.equal(helpBody.user_text, 'I cannot find the graph key');
@@ -203,7 +232,7 @@ try {
   failed = true;
   run.result = 'fail';
   run.error = e.message;
-  console.error('e2e FAIL:', e.message);
+  console.error('e2e FAIL:', e.stack);
 } finally {
   run.finished = new Date().toISOString();
   await writeFile(join(OUT, 'run.json'), JSON.stringify(run, null, 2)).catch(() => {});

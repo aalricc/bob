@@ -9,6 +9,7 @@ import { createProxy } from './proxy/index.js';
 import { createSessions } from './session/index.js';
 import { createVoice } from './voice/index.js';
 import { liveSetup } from './live/index.js';
+import { readImage } from './diagram/index.js';
 import { LIVE } from './config/models.js';
 
 const PHONE = fileURLToPath(new URL('../phone/', import.meta.url));
@@ -26,10 +27,10 @@ async function readBody(req, max = MAX_BODY) {
   return Buffer.concat(chunks);
 }
 
-export function createServer({ provider, guidesDir = 'guides_cache' } = {}) {
+export function createServer({ provider, guidesDir = 'guides_cache', voiceId = process.env.BOB_VOICE_ID ?? '' } = {}) {
   const { callModel } = createProxy({ provider });
-  const { handle } = createSessions({ callModel, guidesDir });
-  const voice = createVoice({ provider, callModel, guidesDir });
+  const { handle } = createSessions({ callModel, guidesDir, draw: provider.draw });
+  const voice = createVoice({ provider, callModel, guidesDir, pinned: voiceId.trim() });
 
   return createHttp(async (req, res) => {
     const json = (status, body) => {
@@ -65,6 +66,13 @@ export function createServer({ provider, guidesDir = 'guides_cache' } = {}) {
         return json(200, { text: await voice.listen(audio, req.headers['content-type'] ?? '') });
       }
       if (req.method !== 'GET') return json(404, { error: 'not found' });
+      const pic = url.pathname.match(/^\/api\/diagram\/([a-z0-9_]{3,60})\.jpg$/); // the id pattern is ID_RE
+      if (pic) {
+        const file = await readImage(guidesDir, pic[1]);
+        if (!file) return json(404, { error: 'not found' });
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-cache' });
+        return res.end(file);
+      }
 
       // Static files from phone/ only; normalize + prefix check stops ../ escapes.
       const path = normalize(join(PHONE, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));

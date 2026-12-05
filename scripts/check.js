@@ -2,7 +2,7 @@
 // Prints OK, or FAILED + FIX: with the one line to change in backend/config/models.js. Ends with ALL OK, or exits 1.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { API, LIVE, MODELS, ROUTES, VOICE } from '../backend/config/models.js';
+import { API, DIAGRAM, LIVE, MODELS, ROUTES, VOICE } from '../backend/config/models.js';
 import { bool, obj, str } from '../backend/contracts/common.js';
 import { createGemini } from '../backend/proxy/providers/gemini.js';
 import { createProxy } from '../backend/proxy/index.js';
@@ -130,6 +130,16 @@ export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), W
       if (!String(text).trim()) throw new Error('empty transcript');
     },
     fix: `listen: ${JSON.stringify(ROUTES.listen)},   (ROUTES in ${CONFIG})`,
+  });
+
+  list.push({
+    name: `diagram: ${DIAGRAM.model} draws the device (optional: without it steps keep the arrow on the photo)`,
+    optional: true,
+    run: async (p) => {
+      const picture = await p.draw({ prompt: 'Draw a clean flat front view of this device on a white background.', image: photo() });
+      if (!picture?.length) throw new Error('no image came back');
+    },
+    fix: `model: '<an image model your key can use>'   (DIAGRAM in ${CONFIG})`,
   });
 
   const plainWs = LIVE.wsUrl.replace(/Constrained$/, '');

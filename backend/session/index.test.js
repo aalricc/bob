@@ -221,3 +221,35 @@ test('an Ask with no words names the device, starts the guide search, and gives 
   assert.equal(b.source_badge, 'Official Manual', 'the manual was ready by the time they asked');
   assert.deepEqual(provider.routes(), ['spot', 'fetch', 'slice']);
 });
+
+test('device picture: drawn once in the background after spot, then each step circles its keys on it, in press order', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const keys = [{ id: 'second', label: '2nd', box: [500, 50, 540, 200] }, { id: 'x_inverse', label: 'x⁻¹ / MATRIX', box: [600, 50, 640, 200] }, { id: 'bad id!', label: 'x', box: [0, 0, 1, 1] }];
+  const provider = createScripted({
+    spot: SPOT,
+    fetch: { found: true, source_url: 'u', guide_text: GUIDE },
+    keys: { keys },
+    draw: Buffer.from('jpeg').toString('base64'),
+    slice: { code: '', step: { ...step(1, 'Press 2nd, then x⁻¹ to open MATRIX.'), keys: ['second', 'x_inverse', 'nope'] } },
+  });
+  const { callModel } = createProxy({ provider });
+  const { handle, drawing } = createSessions({ callModel, guidesDir, draw: provider.draw });
+  const ready = await handle({ action: 'ask', image: IMG });
+  assert.equal(ready.status, 'ready');
+  await drawing.get('ti_84_plus_ce');
+  const draws = provider.calls.filter((c) => c.route === 'draw');
+  assert.equal(draws.length, 1);
+  assert.match(draws[0].prompt, /Texas Instruments TI-84 Plus CE/);
+  assert.equal(draws[0].image, IMG, 'the photo is the reference');
+  assert.match(provider.calls.find((c) => c.route === 'keys').parts[1].text, /TI-84/);
+  assert.equal(await readFile(join(guidesDir, 'ti_84_plus_ce.diagram.jpg'), 'utf8'), 'jpeg');
+
+  const r = await handle({ action: 'ask', image: IMG, user_text: 'open the matrix menu', session_id: ready.session_id });
+  assert.equal(r.diagram, '/api/diagram/ti_84_plus_ce.jpg');
+  assert.deepEqual(r.marks, [[500, 50, 540, 200], [600, 50, 640, 200]], 'known ids only, in press order');
+  assert.match(JSON.stringify(provider.calls.findLast((c) => c.route === 'slice').parts), /x_inverse: x⁻¹ \/ MATRIX/, 'the step model sees the buttons');
+  assert.ok(!JSON.stringify(provider.calls.findLast((c) => c.route === 'slice')).includes('bad id!'), 'malformed ids are dropped');
+
+  await handle({ action: 'ask', image: IMG, user_text: 'again' }); // a new session, same device
+  assert.equal(provider.calls.filter((c) => c.route === 'draw').length, 1, 'drawn once per device');
+});

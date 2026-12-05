@@ -15,5 +15,7 @@ export function createScripted(script) {
   // A tiny valid WAV header with no samples, so /api/speak can be tested without a key.
   const speak = async (text) => (calls.push({ route: 'speak', text }), { audio: Buffer.from('RIFF$\0\0\0WAVEfmt '), mime: 'audio/wav' });
   const liveToken = async (setup) => (calls.push({ route: 'live-token', setup }), 'auth_tokens/fixture-token');
-  return { name: 'fixture', send, speak, liveToken, calls, routes: () => calls.map((c) => c.route) };
+  // Only when the script has `draw` (base64 picture): BoB then draws its device picture in the background.
+  const draw = 'draw' in script ? async (req) => (calls.push({ route: 'draw', ...req }), typeof script.draw === 'function' ? script.draw(req) : script.draw) : undefined;
+  return { name: 'fixture', send, speak, draw, liveToken, calls, routes: () => calls.map((c) => c.route) };
 }

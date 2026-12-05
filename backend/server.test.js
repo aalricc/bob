@@ -34,7 +34,7 @@ test('POST /api/bob answers in the reply shape; bad JSON is a 400', async () => 
   try {
     const r = await (await fetch(`${s.base}/api/bob`, { method: 'POST', body: JSON.stringify({ action: 'ask', image: 'AAAA' }) })).json();
     assert.equal(r.status, 'need_photo');
-    assert.deepEqual(Object.keys(r).sort(), ['arrow_direction', 'instruction_text', 'message', 'session_id', 'source_badge', 'status', 'step_number', 'target_box', 'trace']);
+    assert.deepEqual(Object.keys(r).sort(), ['arrow_direction', 'diagram', 'instruction_text', 'marks', 'message', 'session_id', 'source_badge', 'status', 'step_number', 'target_box', 'trace']);
     assert.equal((await fetch(`${s.base}/api/bob`, { method: 'POST', body: '{nope' })).status, 400);
   } finally {
     await s.close();

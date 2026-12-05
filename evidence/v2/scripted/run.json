@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T03:39:36.960Z",
+  "started": "2026-12-05T04:27:33.119Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9",
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f",
       "status": "ready",
       "step_number": 0,
       "instruction_text": "",
@@ -11,6 +11,8 @@
       "arrow_direction": "none",
       "source_badge": "",
       "message": "This is Texas Instruments TI-84 Plus CE. What do you need help with?",
+      "diagram": "",
+      "marks": [],
       "trace": [
         {
           "stage": 2,
@@ -24,7 +26,7 @@
       ]
     },
     {
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9",
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -37,6 +39,21 @@
       "arrow_direction": "top",
       "source_badge": "Official Manual",
       "message": "",
+      "diagram": "/api/diagram/ti_84_plus_ce.jpg",
+      "marks": [
+        [
+          500,
+          150,
+          540,
+          300
+        ],
+        [
+          600,
+          150,
+          640,
+          300
+        ]
+      ],
       "trace": [
         {
           "stage": 4,
@@ -59,7 +76,7 @@
       ]
     },
     {
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9",
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -72,6 +89,15 @@
       "arrow_direction": "top",
       "source_badge": "Official Manual",
       "message": "",
+      "diagram": "/api/diagram/ti_84_plus_ce.jpg",
+      "marks": [
+        [
+          450,
+          700,
+          490,
+          850
+        ]
+      ],
       "trace": [
         {
           "stage": 4,
@@ -85,7 +111,7 @@
       ]
     },
     {
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9",
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Press graph once more, the far right key on the top row.",
@@ -98,6 +124,8 @@
       "arrow_direction": "top",
       "source_badge": "Official Manual",
       "message": "",
+      "diagram": "/api/diagram/ti_84_plus_ce.jpg",
+      "marks": [],
       "trace": [
         {
           "stage": 7,
@@ -111,7 +139,7 @@
       ]
     },
     {
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9",
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -119,6 +147,8 @@
       "arrow_direction": "none",
       "source_badge": "Official Manual",
       "message": "The graph is on the screen. You are done.",
+      "diagram": "/api/diagram/ti_84_plus_ce.jpg",
+      "marks": [],
       "trace": [
         {
           "stage": 4,
@@ -139,27 +169,30 @@
     {
       "action": "ask",
       "user_text": "How do I draw a graph?",
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9"
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f"
     },
     {
       "action": "done",
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9"
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f"
     },
     {
       "action": "help",
       "user_text": "I cannot find the graph key",
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9"
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f"
     },
     {
       "action": "done",
-      "session_id": "83ce3a80-463e-4a6d-828b-8f2454290de9"
+      "session_id": "f3dc4fa1-4b89-48fc-8348-686923171b6f"
     }
   ],
   "inkPixels": 2893,
   "overlayPixelsStep1": 12328,
+  "diagramYellowStep1": 1843,
   "overlayPixelsStep2": 11857,
   "routes": [
     "spot",
+    "draw",
+    "keys",
     "fetch",
     "speak",
     "slice",
@@ -185,5 +218,5 @@
   },
   "overlayPixelsLive": 12328,
   "result": "pass",
-  "finished": "2026-12-05T03:39:41.364Z"
+  "finished": "2026-12-05T04:27:37.797Z"
 }

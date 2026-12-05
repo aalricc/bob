@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toView, drawArrow } from './app.js';
+import { toView, drawArrow, drawMarks } from './app.js';
 
 function fakeCtx() {
   const calls = [];
@@ -61,4 +61,21 @@ test('fitJpeg steps quality down, then 800px, until under the limit', async () =
   assert.equal(fitJpeg(() => 'x'.repeat(500000), 640, 390000).length, 500000, 'nothing fits: smallest tried');
   assert.equal(clip('a'.repeat(400)).length, 280);
   assert.equal(clip(undefined), '');
+});
+
+test('drawMarks rings each button; numbers 1, 2… only when a step presses more than one', () => {
+  const one = fakeCtx();
+  drawMarks(one, [[500, 50, 540, 200]], 800, 1000);
+  assert.equal(one.calls.filter(([k]) => k === 'ellipse').length, 1);
+  assert.equal(one.calls.filter(([k]) => k === 'fillText').length, 0);
+  const two = fakeCtx();
+  drawMarks(two, [[500, 50, 540, 200], [600, 50, 640, 200]], 800, 1000);
+  assert.deepEqual(two.calls.filter(([k]) => k === 'fillText').map(([, t]) => t), ['1', '2']);
+});
+
+test('toView carries the device picture and its marks for a step only', () => {
+  assert.deepEqual(toView({ status: 'step', diagram: '/api/diagram/x.jpg', marks: [[1, 2, 3, 4]] }).marks, [[1, 2, 3, 4]]);
+  const ready = toView({ status: 'ready', diagram: '/api/diagram/x.jpg', marks: [[1, 2, 3, 4]] });
+  assert.equal(ready.diagram, '/api/diagram/x.jpg');
+  assert.deepEqual(ready.marks, []);
 });

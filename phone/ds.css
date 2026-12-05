@@ -91,6 +91,8 @@ p, h1, h2 { margin: 0; }
 .instruction { font-size: 26px; line-height: 1.22; font-weight: 800; letter-spacing: -.2px; }
 
 /* BoB says */
+.diagram { padding: 10px; background: #fff; display: grid; place-items: center; }
+.diagram canvas { display: block; max-width: 100%; max-height: 62vh; width: auto; height: auto; }
 .says { padding: 16px; border: 1px solid var(--line); display: grid; gap: 8px; }
 .asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 15px; }
 .says-text { font-size: 17px; }

@@ -18,6 +18,17 @@ export const ROUTES = {
   // Speech to text for the mic. A plain call, not Gemini Live: BoB is tap-to-ask (one short question per tap, no stream),
   // and this takes the browser's audio/webm recording as-is. Low thinking: transcription needs none.
   listen: ['hydrogen', 'low'],
+  // Finds every button on BoB's drawn picture of the device (backend/diagram), so a step can circle it there.
+  keys: ['hydrogen', 'medium'],
+};
+
+// The guide picture: once a device is named, Nano Banana draws a clean front view of that model from the photo
+// (aistudio.google.com/docs/image-generation, read 2026-12-05). Drawn once per device and saved next to its guide.
+export const DIAGRAM = {
+  model: 'gemini-nano-banana-2.1',
+  aspect_ratio: '3:4',
+  image_size: '1K', // uppercase K: the API refuses '1k'
+  ms: 120000,
 };
 
 // Text to speech. gemini-3.8-flash-tts over flash-lite-tts: the instruction is the one thing the user hears with

@@ -12,6 +12,7 @@ import * as spotStage from '../spot/index.js';
 import * as sliceStage from '../slice/index.js';
 import * as verifyStage from '../verify/index.js';
 import * as rescueStage from '../rescue/index.js';
+import * as diagramStage from '../diagram/index.js';
 
 export const RESCUE_RE = /didn.?t work|not working|doesn.?t work|why|stuck|error/i;
 const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; use a real store if BoB runs on more than one instance
@@ -20,9 +21,11 @@ const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; us
 const READING = { text: '', badge: 'Reading your device', source_url: '', fallback: true, pending: true };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 
-export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS }) {
+export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, draw }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
+  // device_id → the one picture being drawn for it. shortcut: a failed drawing stays here, so it is not retried until a restart (each try costs credits)
+  const drawing = new Map();
 
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
@@ -31,7 +34,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
-      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', guide: null, goal: '', step: null, history: [], fails: 0, done: false });
+      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     }
     const s = sessions.get(id);
@@ -41,7 +44,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       callModel: (request, meta = {}) =>
         callModel(request, { ...meta, onTrace: (row) => row.status !== 'running' && trace.push({ stage: row.stage, route: row.route, model: row.model, level: row.level, status: row.status, ms: row.ms, note: row.note }) }),
     };
-    const send = (status, fields) => reply(id, status, fields, trace);
+    const send = (status, fields) => reply(id, status, { diagram: s.diagram ? `/api/diagram/${s.device_id}.jpg` : '', ...fields }, trace);
 
     try {
       return await flow(s, body, ctx, send);
@@ -71,6 +74,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       if (!spot.identified) return send('need_photo', { message: 'Show me the label with the model name.' });
       Object.assign(s, { device_id: spot.device_id, make: spot.make, model: spot.model, screen_state: spot.screen_state });
     }
+    // BoB's picture of the device: drawn in the background the first time, then read from the cache on every tap.
+    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
+    if (!s.diagram) startDrawing(s, image, ctx);
 
     // An Ask with no words: name the device and ask what they need. The guide search starts now, so it is often
     // ready by the time they answer.
@@ -97,8 +103,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
         s.step = null;
         return send('stopped', { message: ruled.message });
       }
-      s.step = { number: step.step_number, instruction_text: step.instruction_text, target_box: step.target_box, arrow_direction: step.arrow_direction, expected_result: step.expected_result, source_badge: step.source_badge };
-      return send('step', { ...step, message: extra });
+      const keys = step.keys ?? [];
+      s.step = { number: step.step_number, instruction_text: step.instruction_text, target_box: step.target_box, arrow_direction: step.arrow_direction, expected_result: step.expected_result, source_badge: step.source_badge, keys };
+      return send('step', { ...step, message: extra, marks: diagramStage.marksFor(s.diagram, keys) });
     };
     const rescue = async (sees) => {
       const out = await rescueStage.run({ session: s, image, sees, user_text }, ctx);
@@ -133,8 +140,8 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
         return showStep(await sliceStage.run({ session: s, image, screen_state: v.sees }, ctx));
       }
       if (++s.fails >= 2) return rescue(v.sees);
-      const { number: step_number, instruction_text, arrow_direction, source_badge } = s.step;
-      return send('step', { step_number, instruction_text, arrow_direction, source_badge, target_box: v.target_box, message: 'Not quite, try once more.' });
+      const { number: step_number, instruction_text, arrow_direction, source_badge, keys } = s.step;
+      return send('step', { step_number, instruction_text, arrow_direction, source_badge, target_box: v.target_box, marks: diagramStage.marksFor(s.diagram, keys), message: 'Not quite, try once more.' });
     }
 
     // Ask (or done / help / check-in with no step yet): start the goal over at step 1.
@@ -154,6 +161,14 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     return search;
   }
 
+  // Runs with the plain callModel (no per-tap trace): the reply that started it has long gone by the time it finishes.
+  function startDrawing(s, image, ctx) {
+    if (!draw || drawing.has(s.device_id)) return;
+    const job = diagramStage.make({ device_id: s.device_id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
+    job.catch((e) => log('diagram', 5, `${s.device_id}: drawing failed (${e.code ?? e.message}); steps keep the arrow on the photo`));
+    drawing.set(s.device_id, job);
+  }
+
   async function searchGuide(s, ctx) {
     const search = startSearch(s, ctx);
     const guide = await Promise.race([search, wait(guideWaitMs)]);
@@ -162,5 +177,5 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     return READING;
   }
 
-  return { handle, sessions, searching };
+  return { handle, sessions, searching, drawing };
 }

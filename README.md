@@ -9,7 +9,9 @@ BoB is a phone web app that helps you use or fix a home device.
 
 The TI-84 Plus CE graphing calculator is only the device in the 3-minute demo recording.
 
-Every model call is Gemini. The voice is Gemini TTS and speech-to-text, with the browser's own voice as a fallback. Hosting is Google Cloud Run.
+Every model call is Gemini. The voice is Gemini TTS and speech-to-text, with the browser's own voice only when the server has no voice at all. Hosting is Google Cloud Run.
+
+Once the device is named, Gemini's image model (Nano Banana) draws a clean front view of that exact model from the photo. A vision call then finds every button on that picture. Each step circles its buttons on the picture, numbered 1, 2, 3 when a step presses several. The picture is drawn once per device and saved next to its guide.
 
 ## How it works: 7 stages, one tap = one request
 
@@ -132,6 +134,8 @@ A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator
 2. Open the Cloud Run URL on the phone, tap **Start**, and allow camera and microphone.
 3. **Cache first.** Hold up the same TI-84 and ask one question before recording, so its manual is cached. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
 4. **Frame it.** Fill most of the camera with the calculator, keys facing the phone, tilted a little to avoid screen glare.
+   - **Check the picture.** After the first ask, the drawn TI-84 picture shows under the step. If it looks wrong, delete `ti_84_plus_ce.diagram.jpg` and `ti_84_plus_ce.keys.json` from the bucket and ask again; it is redrawn.
+   - **Pin the voice (once).** The Cloud Run log line `designed voice voice_… saved` gives the id. Run `gcloud run services update bob --region asia-southeast1 --update-env-vars BOB_VOICE_ID=voice_…` so the same voice is used on every start, even if the bucket file is lost.
 5. **Hold still.** After pressing a key, hold the calculator where it was before saying "done" or tapping **Check In**.
 6. Task 1, with buttons: ask "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the yellow circle and arrow → **Check In** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
 7. Task 2, with **Live** on (tap **Speak**), just talk:
@@ -166,3 +170,5 @@ These need the real key or a real phone. None of them has been run yet.
 - The `BidiGenerateContentConstrained` socket path (the docs disagree; `npm run check` tries the plain path and names the fix).
 - Real mic quality and barge-in (talking over BoB) on a phone.
 - Singlish handling by Gemini Live.
+- How well Nano Banana copies the real key layout, and how tightly the `keys` call boxes each button on the drawing (`npm run check` only checks that a picture comes back).
+- Live talk keeps its preset voice (Kore, en-SG): Gemini Live cannot use the designed voice, so Live and tap replies sound a little different.
