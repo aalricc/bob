@@ -4,8 +4,10 @@ import { mulberry32 } from '../motion/rand';
 
 // An original, label-free graphing-calculator silhouette for the problem scenes (no real product's trade dress).
 export const COLS = 5, ROWS = 9;
-const W = 520, H = 1040;
-const KEY_W = 74, KEY_H = 44, GAP_X = 18, GAP_Y = 22, KEYS_TOP = 470, KEYS_LEFT = (W - (COLS * KEY_W + (COLS - 1) * GAP_X)) / 2;
+export const W = 520, H = 1040;
+export const KEY_W = 74, KEY_H = 44, GAP_X = 18, GAP_Y = 22, KEYS_TOP = 470, KEYS_LEFT = (W - (COLS * KEY_W + (COLS - 1) * GAP_X)) / 2;
+/** Centre of key i in the calculator's own coordinates. */
+export const keyCentre = (i: number) => [KEYS_LEFT + (i % COLS) * (KEY_W + GAP_X) + KEY_W / 2, KEYS_TOP + Math.floor(i / COLS) * (KEY_H + GAP_Y) + KEY_H / 2];
 
 /** The order keys light up in, seeded so every render agrees. */
 export const glowOrder = (() => {

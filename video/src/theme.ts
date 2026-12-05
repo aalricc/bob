@@ -12,18 +12,19 @@ export const T = {
 export const FPS = 30;
 export const s = (sec: number) => Math.round(sec * FPS);
 
-// Every cue in frames. Voice starts are measured from the trimmed BoB-voice clips (public/vo/t*.wav).
+// Every cue in frames. Voice starts and word landings are measured (silencedetect) from the trimmed clips in public/vo.
 export const CUE = {
-  vo1: 12, // "Have you ever pressed every button, and it still didn't do what you wanted?" 5.00 s
-  problemCut: 100, // quick cuts start
-  black: 180, // hard cut to silence
-  reveal: 195, // BoB
-  vo2: 198, // "Introducing BoB. It sees your device, and shows you exactly what to press." 6.40 s
-  snap: 390, // phone + "Snap it. Ask it." (on-screen only)
-  vo4: 444, // "BoB draws it, and circles every press, in order." 4.76 s
-  steps: 590,
-  vo5: 594, // "Done? Next step. Stuck? Just say so." 4.22 s
-  close: 740,
-  vo6: 744, // "With BoB, you no longer need the manual. Just press what's circled." 4.98 s
+  vo1: 10, // "Have you ever asked a chatbot how to fix something, and it gave you a wall of text?" 6.17 s
+  chat: 56, // device cuts end, the chat window takes over
+  ask: 206, // black card "Can you fix it?"
+  vo2: 210, // 1.42 s
+  can: 270, // "BoB can." wordmark slam
+  vo3: 274, // 1.02 s
+  sees: 335, // device + where / what / when
+  vo4: 340, // "BoB sees your device, and shows you where, what, and when to press." 5.57 s
+  phone: 520, // the real app capture slot; "One step at a time, with patience." is on screen only
+  vo6: 585, // "Stuck? Show BoB, tell BoB, and it finds the fix." 4.65 s
+  close: 728,
+  vo7: 736, // "With BoB, no more walls of text. Just follow the circles." 4.52 s
   end: 900,
 };
