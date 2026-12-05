@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from '../../backend/server.js';
 import { createGemini } from '../../backend/proxy/providers/gemini.js';
@@ -21,7 +21,7 @@ export const CASES = {
   stats: { dir: 'calculator-stats', goal: 'How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?' },
 };
 const MAX_STEPS = 30;
-const EVIDENCE = new URL('../../evidence/v2/', import.meta.url).pathname;
+const EVIDENCE = fileURLToPath(new URL('../../evidence/v2/', import.meta.url));
 // The calculator element is about 295x690 CSS px; 1.4x keeps the JPEG's long side under 1024 px.
 const SCALE = 1.4;
 
