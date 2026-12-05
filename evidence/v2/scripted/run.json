@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T04:55:10.315Z",
+  "started": "2026-12-05T05:02:37.308Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "status": "ready",
       "step_number": 0,
       "instruction_text": "",
@@ -11,7 +11,7 @@
       "arrow_direction": "none",
       "source_badge": "",
       "message": "This is Texas Instruments TI-84 Plus CE. What do you need help with?",
-      "diagram": "",
+      "diagram": "/api/diagram/ti_84_plus_ce.jpg",
       "marks": [],
       "trace": [
         {
@@ -22,11 +22,20 @@
           "status": "ok",
           "ms": 0,
           "note": ""
+        },
+        {
+          "stage": 3,
+          "route": "fetch",
+          "model": "gemini-4-neon",
+          "level": "low",
+          "status": "ok",
+          "ms": 0,
+          "note": "tier 1 manual"
         }
       ]
     },
     {
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -76,7 +85,7 @@
       ]
     },
     {
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -111,7 +120,7 @@
       ]
     },
     {
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Press graph once more, the far right key on the top row.",
@@ -140,13 +149,13 @@
           "model": "gemini-4-neon",
           "level": "high",
           "status": "ok",
-          "ms": 0,
+          "ms": 1,
           "note": "iter 1 slice 0/8183 chars"
         }
       ]
     },
     {
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -177,23 +186,24 @@
     {
       "action": "ask",
       "user_text": "How do I draw a graph?",
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "hasImage": true
     },
     {
       "action": "done",
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "hasImage": false
     },
     {
       "action": "help",
+      "at_step": 2,
       "user_text": "I cannot find the graph key",
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "hasImage": true
     },
     {
       "action": "done",
-      "session_id": "15e2fad6-6416-4eb7-9f93-88334b98aab0",
+      "session_id": "1f118ae6-8877-4e72-9018-a61586c24028",
       "hasImage": false
     }
   ],
@@ -212,11 +222,13 @@
     "speak",
     "slice",
     "speak",
+    "speak",
+    "speak",
     "rescue",
     "speak",
     "slice",
     "speak"
   ],
   "result": "pass",
-  "finished": "2026-12-05T04:55:11.704Z"
+  "finished": "2026-12-05T05:02:38.768Z"
 }

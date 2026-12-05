@@ -85,15 +85,6 @@ try {
   await page.getByTestId('shutter').click(); // take the photo, then circle / ask
   assert.ok(await page.getByTestId('quick-broken').isVisible(), "idle shows Something's broken");
 
-  // Ask with no words: BoB names the device and asks what they need. No step, no arrow.
-  await page.getByTestId('ask-send').click();
-  await page.waitForFunction(() => document.getElementById('says-text').textContent.includes('What do you need help with?'));
-  assert.equal(run.steps.at(-1).status, 'ready');
-  assert.match(await page.locator('#says-text').textContent(), /This is Texas Instruments TI-84 Plus CE/);
-  assert.equal(await overlayPixels(), 0, 'no arrow before a question');
-  assert.ok(await page.getByTestId('done').isHidden());
-  await page.screenshot({ path: join(OUT, '00b-ready.png'), fullPage: true });
-
   // Pen: circle something on the frozen photo; the red circle is burned into the JPEG that is sent.
   await page.getByTestId('pen').click();
   const ink = await page.locator('#ink').boundingBox();
@@ -111,14 +102,26 @@ try {
   assert.ok(run.inkPixels > 200, `red circle drawn (${run.inkPixels} px)`);
   await page.screenshot({ path: join(OUT, '01-circle.png') });
 
+  // Ask with no words: BoB names the device and asks what they need. No step, no arrow.
+  await page.getByTestId('ask-send').click();
+  await page.waitForFunction(() => document.getElementById('says-text').textContent.includes('What do you need help with?'));
+  assert.equal(run.steps.at(-1).status, 'ready');
+  assert.match(await page.locator('#says-text').textContent(), /This is Texas Instruments TI-84 Plus CE/);
+  assert.equal(await overlayPixels(), 0, 'no arrow before a question');
+  assert.ok(await page.getByTestId('done').isHidden());
+  await page.getByTestId('diagram').waitFor({ state: 'visible' }); // "This is X" comes with BoB's picture of it
+  assert.ok(await page.locator('#cam-card').isHidden(), 'ready: the picture, not the camera');
+  assert.ok(await page.getByTestId('ask-input').isVisible(), 'ready: the Ask box waits for the question');
+  await page.screenshot({ path: join(OUT, '00b-ready.png'), fullPage: true });
+
   await page.getByTestId('ask-input').fill('How do I draw a graph?');
   await page.getByTestId('ask-send').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Press the blue'));
   run.overlayPixelsStep1 = await overlayPixels();
   assert.ok(run.overlayPixelsStep1 > 500, `circle + arrow drawn (${run.overlayPixelsStep1} px)`);
   assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
-  assert.equal(await page.getByTestId('done').textContent(), "I'm done");
-  assert.equal(await page.getByTestId('not-sure').textContent(), "I'm stuck, I need help");
+  assert.equal(await page.getByTestId('done').textContent(), "I'm done, go to next step");
+  assert.equal(await page.getByTestId('not-sure').textContent(), "I'm stuck");
   // Guide: BoB's picture on top with this step's two buttons ringed and numbered 1, 2; no camera, no Ask box.
   await page.getByTestId('diagram').waitFor({ state: 'visible' });
   assert.ok(await page.locator('#cam-card').isHidden(), 'the picture replaces the camera during the guide');
@@ -135,17 +138,30 @@ try {
   run.overlayPixelsStep2 = await overlayPixels();
   assert.deepEqual(run.steps.at(-1).marks, [KEYS[1].box], 'step 2 rings graph only');
   assert.ok(await page.getByTestId('diagram').isVisible(), 'the picture stays for the whole guide');
+  // Previous / Next move through the steps already given, with no request.
+  const asked = run.requests.length;
+  await page.getByTestId('prev-step').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Press the blue'));
+  assert.ok(await page.getByTestId('prev-step').isDisabled(), 'no step before step 1');
+  await page.getByTestId('next-step').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
+  assert.ok(await page.getByTestId('next-step').isDisabled(), 'the newest step: I\'m done asks for the next one');
+  assert.equal(run.requests.length, asked, 'no request for Previous / Next');
   assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
   await page.screenshot({ path: join(OUT, '03-step2.png'), fullPage: true });
 
-  // I'm stuck → the camera and the Ask box come back, BoB listens → the typed answer goes to rescue as action help.
+  // I'm stuck → a photo of where they are stuck → retake / Speak / Ask → the typed problem goes to rescue as action help.
   await page.getByTestId('not-sure').click();
-  await page.waitForFunction(() => document.getElementById('says-text').textContent.startsWith("Tell me what's wrong"));
+  await page.waitForFunction(() => document.getElementById('says-text').textContent.startsWith('Show me where you are stuck'));
   assert.ok(await page.locator('#cam-card').isVisible(), 'stuck: the camera is back');
-  assert.ok(await page.getByTestId('ask-input').isVisible(), 'stuck: the Ask box is back');
-  assert.ok(await page.getByTestId('not-sure').isHidden(), 'stuck: listening, not offering stuck again');
-  assert.ok(await page.getByTestId('done').isVisible(), "stuck: I'm done is still a way out");
-  await page.waitForFunction(() => document.getElementById('mic').textContent === 'Tap to stop', null, { timeout: 3000 }); // listening
+  assert.ok(await page.getByTestId('shutter').isVisible(), 'stuck: take a photo first');
+  assert.ok(await page.getByTestId('ask-input').isHidden(), 'stuck: Speak / Ask come after the photo');
+  assert.ok(await page.getByTestId('back-step').isVisible(), 'stuck: a way back to the step');
+  assert.equal(await page.locator('#mic').textContent(), 'Speak', 'no listening until Speak is tapped');
+  await page.getByTestId('shutter').click();
+  await page.waitForFunction(() => document.getElementById('says-text').textContent.startsWith("Tell me what's wrong"));
+  assert.ok(await page.getByTestId('retake').isVisible(), 'stuck: retake the photo');
+  assert.ok(await page.getByTestId('ask-input').isVisible(), 'stuck: Speak / Ask now');
   await page.screenshot({ path: join(OUT, '03a-stuck.png'), fullPage: true });
   await page.getByTestId('ask-input').fill('I cannot find the graph key');
   await page.getByTestId('ask-send').click();
@@ -167,12 +183,13 @@ try {
   const helpBody = JSON.parse(run.requests.find((b) => b.action === 'help') ? JSON.stringify(run.requests.find((b) => b.action === 'help')) : '{}');
   assert.equal(helpBody.user_text, 'I cannot find the graph key');
   assert.ok(helpBody.hasImage, "I'm stuck sends the camera photo");
+  assert.equal(helpBody.at_step, 2, 'help names the step on screen');
   assert.ok(run.requests.filter((b) => b.action === 'done').every((b) => !b.hasImage), "I'm done sends no photo");
   assert.deepEqual(errors, [], 'no page errors');
   run.routes = provider.routes();
 
   run.result = 'pass';
-  console.log("e2e PASS: empty Ask → ready → ask → picture + numbered rings → I'm done → step 2 → I'm stuck (camera + Ask) → rescue → I'm done → done");
+  console.log("e2e PASS: photo → empty Ask → picture + what do you need → ask → numbered rings → I'm done → step 2 → previous / next → I'm stuck (photo, then Ask) → fix → I'm done → done");
 } catch (e) {
   failed = true;
   run.result = 'fail';

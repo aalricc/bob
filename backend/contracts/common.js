@@ -35,7 +35,8 @@ export const STEP_KEYS = obj(STEP_FIELDS, [...STEP.required, 'keys']);
 export const bobBody = obj(
   // ask: a new goal. done: the person says the step is done (no photo check). help: "I'm not sure", with what is wrong.
   // check_in: the person asks BoB to check the step against a photo (stage 6).
-  { image: str(400000), user_text: str(300), session_id: str(40), action: oneOf(['ask', 'done', 'help', 'check_in']) },
+  // at_step: the step on screen when the person went back with "Previous step" (help then fixes that step).
+  { image: str(400000), user_text: str(300), session_id: str(40), action: oneOf(['ask', 'done', 'help', 'check_in']), at_step: int(1, 99) },
   ['action'],
 );
 

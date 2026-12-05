@@ -84,11 +84,19 @@ p, h1, h2 { margin: 0; }
 .shutter:disabled { opacity: .5; }
 [data-phase="camera"] :is(#pen, #retake, #turn-label, #quick-broken, #ask, #done-step, #not-sure, .divider, .chip-badge) { display: none; }
 [data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
-/* Guide: BoB's picture on top (the photo + arrow if there is no picture), the step, and I'm done / I'm stuck only.
-   Stuck: the live camera and the Speak / Ask box come back while BoB listens for the problem. */
-.screen:not([data-phase="guide"]) #diagram, [data-phase="guide"].has-picture:not(.no-marks) #cam-card { display: none; }
+/* ready: "This is X. What do you need help with?" with BoB's picture on top and the Ask box.
+   guide: the picture with numbered rings (the photo + arrow if there is no picture), the step, I'm done / I'm stuck, and
+   previous / next step. stuck-camera: take a photo of where they are stuck. stuck-photo: retake, circle, Speak / Ask. */
+#step-nav, #back-step { display: none; }
+[data-phase="guide"] #step-nav { display: grid; }
+[data-phase^="stuck"] #back-step { display: block; }
+.screen:not(:is([data-phase="guide"], [data-phase="ready"])) #diagram,
+:is([data-phase="guide"], [data-phase="ready"]).has-picture:not(.no-marks) #cam-card { display: none; }
+[data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
 [data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
-[data-phase="stuck"] :is(#not-sure, #quick-broken, #shutter, #retake) { display: none; }
+[data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }
+[data-phase="stuck-camera"] :is(#ask, #pen, #retake, .chip-badge) { display: none; }
+[data-phase="stuck-photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
 
 /* What to do */

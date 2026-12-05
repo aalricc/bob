@@ -155,6 +155,7 @@ function boot() {
   const video = $('cam'), still = $('still'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const doneStep = $('done-step'), notSure = $('not-sure'), broken = $('quick-broken');
+  const prevStep = $('prev-step'), nextStep = $('next-step'), backStep = $('back-step');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
   const player = new Audio();
@@ -166,15 +167,17 @@ function boot() {
   let multiCam = false;
   let asked = '';
   let helping = false; // after "I'm stuck": the next words are the problem, sent as action help
-  // '' = the friend's camera / photo phases (ask). 'guide' = BoB's picture + the step + I'm done / I'm stuck.
-  // 'stuck' = the camera and the Speak / Ask box come back, and BoB listens for the problem.
+  // '' = the camera / photo phases (ask). 'ready' = "what do you need help with?" on BoB's picture.
+  // 'guide' = the picture + the step + I'm done / I'm stuck + previous / next. 'stuck' = photo, then Speak / Ask.
   let mode = '';
+  let steps = []; // every step view given so far; Previous / Next move through them with no model call
+  let at = -1; // index of the step on screen
   let lastCalls = [];
-  let lastStep = null; // the step on screen, kept when a later call fails so the guide does not end
   let hasPicture = false;
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
     'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
+    'prev-step': S.prevStep, 'next-step': S.nextStep, 'back-step': S.backStep,
     mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge };
   for (const [id, t] of Object.entries(text)) $(id).textContent = t;
   input.placeholder = S.askPlaceholder;
@@ -254,11 +257,13 @@ function boot() {
   shutter.addEventListener('click', () => {
     video.pause();
     freeze();
-    instruction.textContent = S.photoTaken;
+    if (mode === 'stuck') showSays(S.tellMe); // the step stays on screen; now Speak / Ask
+    else instruction.textContent = S.photoTaken;
   });
   retake.addEventListener('click', () => {
     live();
-    instruction.textContent = S.idle;
+    if (mode === 'stuck') showSays(S.stuckPhoto);
+    else instruction.textContent = S.idle;
   });
   setPhase();
 
@@ -299,7 +304,8 @@ function boot() {
   // Camera phase until a photo is taken; then photo phase (retake / circle / ask) until the camera goes live again.
   // During a guide the phase is 'guide' or 'stuck' instead.
   function setPhase() {
-    $('run-screen').dataset.phase = mode || (still.hidden ? 'camera' : 'photo');
+    const shot = still.hidden ? 'camera' : 'photo';
+    $('run-screen').dataset.phase = mode === 'stuck' ? `stuck-${shot}` : mode || shot;
   }
   function setMode(m) {
     mode = m;
@@ -319,7 +325,8 @@ function boot() {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
-    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake]) b.disabled = on;
+    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake, prevStep, nextStep, backStep]) b.disabled = on;
+    if (!on) setNav();
     if (on) {
       instruction.textContent = mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
       $('looking-text').textContent = mode || hasPicture ? S.lookingChip : S.drawingChip;
@@ -431,6 +438,7 @@ function boot() {
       }
       if (inking) setInking(false); // the circle stays on screen until the camera goes live again
       const body = { action };
+      if (action === 'help' && at >= 0) body.at_step = at + 1; // they may have gone back to an earlier step
       if (image) body.image = image;
       if (userText) body.user_text = userText;
       if (sessionId) body.session_id = sessionId;
@@ -444,23 +452,29 @@ function boot() {
       if (reply.session_id) sessionId = reply.session_id;
       setBusy(false);
       let view = toView(reply);
+      const midGuide = steps[at] && (mode === 'guide' || mode === 'stuck');
       // Mid-guide, a failed model call (need_photo) keeps the step on screen with the message; the tap can be tried again.
-      if (reply.status === 'need_photo' && mode && lastStep) view = { ...lastStep, says: view.says, speak: view.says, judge: view.judge };
-      else lastStep = reply.status === 'step' ? view : null;
-      render(view);
-      renderJudge(view);
+      if (reply.status === 'need_photo' && midGuide) view = { ...steps[at], says: view.says, speak: view.says, judge: view.judge };
+      else if (reply.status === 'step') {
+        // Step n replaces step n and drops any after it (a fix after going back starts a new path from there).
+        steps = steps.slice(0, reply.step_number - 1);
+        at = steps.push(view) - 1;
+      } else [steps, at] = [[], -1];
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
-      // step → the guide. ready ("what do you need help with?") keeps the photo and the Ask box for the answer.
       if (view.status === 'step') setMode('guide');
-      else if (reply.status !== 'ready') {
+      else if (reply.status === 'ready') setMode('ready'); // "what do you need help with?" on BoB's picture + the Ask box
+      else {
         setMode('');
         live();
       }
+      render(view);
+      renderJudge(view);
+      setNav();
     } catch {
       setBusy(false);
-      if (mode && lastStep) {
-        render({ ...lastStep, says: S.error, speak: '' }); // the step stays: I'm done / I'm stuck can be tapped again
-        return setMode('guide');
+      if (steps[at] && mode) {
+        setMode('guide');
+        return render({ ...steps[at], says: S.error, speak: '' }); // the step stays: the buttons can be tapped again
       }
       showSays(S.error);
       instruction.textContent = S.again;
@@ -481,20 +495,34 @@ function boot() {
     call('ask', t);
   });
   broken.addEventListener('click', () => call('ask', S.broken));
-  doneStep.addEventListener('click', () => {
-    if (recorder) {
-      dropRecording = true; // "I'm done" from the stuck screen: whatever was being recorded is not sent
-      recorder.stop();
-    }
-    call('done');
-  });
-  // "I'm stuck, I need help": the camera and the Speak / Ask box come back, and BoB starts listening for the problem.
+  // Previous / Next: steps already given, no model call. I'm done on an earlier step just moves forward.
+  function goTo(i) {
+    at = i;
+    render(steps[at]);
+    setNav();
+  }
+  function setNav() {
+    prevStep.disabled = busy || at <= 0;
+    nextStep.disabled = busy || at >= steps.length - 1;
+  }
+  prevStep.addEventListener('click', () => at > 0 && goTo(at - 1));
+  nextStep.addEventListener('click', () => at < steps.length - 1 && goTo(at + 1));
+  doneStep.addEventListener('click', () => (at < steps.length - 1 ? goTo(at + 1) : call('done')));
+  // "I'm stuck": a photo of where they are stuck first (camera + shutter), then retake / circle / Speak / Ask.
   notSure.addEventListener('click', () => {
     helping = true;
     setMode('stuck');
     live();
-    showSays(S.tellMe);
-    if (!recorder) mic.click();
+    showSays(S.stuckPhoto);
+  });
+  backStep.addEventListener('click', () => {
+    helping = false;
+    if (recorder) {
+      dropRecording = true; // back to the step: whatever was being recorded is not sent
+      recorder.stop();
+    }
+    setMode('guide');
+    render({ ...steps[at], speak: '' });
   });
 
   // Mic: record → POST /api/listen → {text} → ask. Web Speech recognition if that fails.

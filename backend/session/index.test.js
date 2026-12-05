@@ -294,3 +294,15 @@ test('a failed picture shows why in the trace and is tried again on the next tap
   }
   assert.equal(draws, 3, 'tried 3 times, then left alone');
 });
+
+test('"I\'m stuck" after going back to step 1 fixes step 1 and drops the later steps', async () => {
+  const { provider, handle, sessions } = await setup({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, slice: [final(1), final(2), final(3)], rescue: final(1, 'Press 2nd first.') });
+  const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
+  await handle({ action: 'done', session_id: a.session_id });
+  await handle({ action: 'done', session_id: a.session_id }); // on step 3
+  const r = await handle({ action: 'help', image: IMG, user_text: 'step 1 did nothing', at_step: 1, session_id: a.session_id });
+  assert.equal(r.step_number, 1);
+  assert.match(JSON.stringify(provider.calls.at(-1).parts), /Press key 1\./, 'rescue is told step 1 failed');
+  assert.equal(sessions.get(a.session_id).history.length, 0);
+  assert.equal((await handle({ action: 'done', session_id: a.session_id })).step_number, 2, 'new steps follow the fix');
+});

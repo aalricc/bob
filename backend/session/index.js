@@ -86,16 +86,14 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (!user_text && (action === 'ask' || !s.step)) {
       if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (startSearch(s, ctx), READING);
       Object.assign(s, { step: null, history: [], fails: 0, done: false });
+      await awaitPicture(s, ctx); // "This is X" comes with BoB's picture of it
       const name = s.model.toLowerCase().startsWith(s.make.toLowerCase()) ? s.model : `${s.make} ${s.model}`.trim();
       return send('ready', { message: `This is ${name || 'your device'}. What do you need help with?` });
     }
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
     if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
-    // The step is shown on BoB's picture, so wait for it (it has been drawing since spot), up to diagramWaitMs.
-    if (!s.diagram && drawing.has(s.device_id)) await Promise.race([drawing.get(s.device_id).catch(() => null), wait(diagramWaitMs)]);
-    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
-    if (!s.diagram) ctx.trace.push({ stage: 5, route: 'diagram', model: DIAGRAM.model, status: drawing.has(s.device_id) ? 'drawing' : 'failed', note: drawFails.get(s.device_id)?.why ?? 'not drawn yet' });
+    await awaitPicture(s, ctx);
 
     const showStep = (out, extra = '') => {
       const step = out.step;
@@ -120,8 +118,13 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       return showStep(out);
     };
 
-    // "I'm not sure": stage 7 with what the person says is wrong.
-    if (action === 'help' && s.step) return rescue('');
+    // "I'm stuck": stage 7 with what the person says is wrong. On an earlier step (they went back), that step is the one
+    // fixed, and the steps after it are dropped: new ones follow the fix.
+    if (action === 'help' && s.step) {
+      const at = body.at_step;
+      if (at && at <= s.history.length) Object.assign(s, { step: s.history[at - 1], history: s.history.slice(0, at - 1) });
+      return rescue('');
+    }
 
     // Rescue trigger: an active step, and two fails or "that didn't work".
     if (s.step && (s.fails >= 2 || RESCUE_RE.test(user_text))) return rescue('');
@@ -184,6 +187,13 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       },
     ).finally(() => drawing.delete(id));
     drawing.set(id, job);
+  }
+
+  // Steps are shown on BoB's picture, so wait for it (it has been drawing since spot), up to diagramWaitMs.
+  async function awaitPicture(s, ctx) {
+    if (!s.diagram && drawing.has(s.device_id)) await Promise.race([drawing.get(s.device_id).catch(() => null), wait(diagramWaitMs)]);
+    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
+    if (!s.diagram) ctx.trace.push({ stage: 5, route: 'diagram', model: DIAGRAM.model, status: drawing.has(s.device_id) ? 'drawing' : 'failed', note: drawFails.get(s.device_id)?.why ?? 'not drawn yet' });
   }
 
   async function searchGuide(s, ctx) {
