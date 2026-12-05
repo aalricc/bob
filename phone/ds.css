@@ -82,7 +82,7 @@ p, h1, h2 { margin: 0; }
 .shutter:active span { transform: scale(.9); }
 .shutter:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
 .shutter:disabled { opacity: .5; }
-[data-phase="camera"] :is(#pen, #retake, #turn-label, #quick-broken, #ask, #check-in, #didnt-work, .divider, .chip-badge) { display: none; }
+[data-phase="camera"] :is(#pen, #retake, #turn-label, #quick-broken, #ask, #done-step, #not-sure, .divider, .chip-badge) { display: none; }
 [data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
 

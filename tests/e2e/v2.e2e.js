@@ -1,4 +1,5 @@
-// E2E with the scripted provider: ask → circle + arrow → Check In → step 2 → Check In → done.
+// E2E with the scripted provider: empty Ask → "This is ... what do you need?" → ask → circle + arrow → Done, next step →
+// step 2 → I'm not sure + typed problem → rescue step → Done, next step → done.
 // Writes screenshots + run.json to evidence/v2/scripted/. Exits 1 on any failure.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -19,11 +20,10 @@ const provider = createScripted({
     { code: 'print("\\n".join(GUIDE_TEXT.split("\\n")[10:40]))' },
     { code: '', step: step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]) },
     { code: '', step: step(2, 'Now press the graph button, top right.', [250, 700, 330, 820]) },
+    { code: '', step: { ...step(3, 'The graph is on the screen. You are done.', []), finished: true } },
+    { code: '', step: step(1, 'Press the blue 2nd button, top left.', [450, 300, 550, 420]) }, // the Live section's step
   ],
-  verify: [
-    { worked: true, all_done: false, sees: '2nd is active', target_box: [] },
-    { worked: true, all_done: true, sees: 'the graph screen', target_box: [] },
-  ],
+  rescue: { code: '', step: step(2, 'Press graph once more, the far right key on the top row.', [250, 760, 330, 900]) },
 });
 
 const guidesDir = await mkdtemp(join(tmpdir(), 'bob-e2e-'));
@@ -37,8 +37,17 @@ let failed = false;
 try {
   await mkdir(OUT, { recursive: true });
   const page = await (await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 400, height: 860 } })).newPage();
+  // "I'm not sure" starts listening: here Live is unavailable and the recorder is a no-op, so the test types instead.
+  await page.route('**/api/live-token', (r) => r.fulfill({ status: 502, json: { error: 'no live in this test' } }));
+  await page.addInitScript(() => {
+    window.MediaRecorder = class { constructor() {} start() {} stop() {} };
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  run.requests = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/api/bob')) run.requests.push({ ...JSON.parse(req.postData()), image: undefined });
+  });
   page.on('response', async (res) => {
     if (res.url().endsWith('/api/bob')) run.steps.push(await res.json());
   });
@@ -57,6 +66,15 @@ try {
   assert.ok(!(await page.getByTestId('quick-broken').isVisible()), 'the camera screen has no ask controls');
   await page.getByTestId('shutter').click(); // take the photo, then circle / ask
   assert.ok(await page.getByTestId('quick-broken').isVisible(), "idle shows Something's broken");
+
+  // Ask with no words: BoB names the device and asks what they need. No step, no arrow.
+  await page.getByTestId('ask-send').click();
+  await page.waitForFunction(() => document.getElementById('says-text').textContent.includes('What do you need help with?'));
+  assert.equal(run.steps.at(-1).status, 'ready');
+  assert.match(await page.locator('#says-text').textContent(), /This is Texas Instruments TI-84 Plus CE/);
+  assert.equal(await overlayPixels(), 0, 'no arrow before a question');
+  assert.ok(await page.getByTestId('done').isHidden());
+  await page.screenshot({ path: join(OUT, '00b-ready.png'), fullPage: true });
 
   // Pen: circle something on the frozen photo; the red circle is burned into the JPEG that is sent.
   await page.getByTestId('pen').click();
@@ -81,27 +99,38 @@ try {
   run.overlayPixelsStep1 = await overlayPixels();
   assert.ok(run.overlayPixelsStep1 > 500, `circle + arrow drawn (${run.overlayPixelsStep1} px)`);
   assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
-  assert.ok(await page.getByTestId('check-in').isVisible());
-  assert.ok(await page.getByTestId('didnt-work').isVisible());
+  assert.equal(await page.getByTestId('done').textContent(), 'Done, next step');
+  assert.equal(await page.getByTestId('not-sure').textContent(), "I'm not sure");
   await page.getByTestId('judge-toggle').click();
   assert.ok(await page.getByTestId('judge').isVisible(), 'judge view toggles on');
   await page.screenshot({ path: join(OUT, '02-step1.png'), fullPage: true });
 
-  await page.getByTestId('check-in').click();
+  await page.getByTestId('done').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
   run.overlayPixelsStep2 = await overlayPixels();
   assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
   await page.screenshot({ path: join(OUT, '03-step2.png'), fullPage: true });
 
-  await page.getByTestId('check-in').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid=check-in]').hidden);
+  // I'm not sure → BoB asks what is wrong → the typed answer goes to rescue as action help.
+  await page.getByTestId('not-sure').click();
+  await page.waitForFunction(() => document.getElementById('says-text').textContent.startsWith("Tell me what's wrong"));
+  await page.getByTestId('ask-input').fill('I cannot find the graph key');
+  await page.getByTestId('ask-send').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Press graph once more'));
+  assert.ok((await overlayPixels()) > 500, 'rescue step arrow drawn');
+  await page.screenshot({ path: join(OUT, '03b-not-sure.png'), fullPage: true });
+
+  await page.getByTestId('done').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=done]').hidden);
   assert.equal(run.steps.at(-1).status, 'done');
   assert.ok((await instruction.textContent()).length > 0, 'done message shown');
   await page.screenshot({ path: join(OUT, '04-done.png'), fullPage: true });
 
-  assert.deepEqual(run.steps.map((s) => s.status), ['step', 'step', 'done']);
+  assert.deepEqual(run.steps.map((s) => s.status), ['ready', 'step', 'step', 'step', 'done']);
   const modelRoutes = provider.routes().filter((r) => r !== 'speak'); // speak = Gemini TTS for each reply
-  assert.deepEqual(modelRoutes, ['spot', 'fetch', 'slice', 'slice', 'verify', 'slice', 'verify']);
+  assert.deepEqual(modelRoutes, ['spot', 'fetch', 'slice', 'slice', 'slice', 'rescue', 'slice'], 'no photo check (verify) on Done');
+  const helpBody = JSON.parse(run.requests.find((b) => b.action === 'help') ? JSON.stringify(run.requests.find((b) => b.action === 'help')) : '{}');
+  assert.equal(helpBody.user_text, 'I cannot find the graph key');
   assert.deepEqual(errors, [], 'no page errors');
   run.routes = provider.routes();
 
@@ -169,7 +198,7 @@ try {
   await talk.waitForFunction(() => document.getElementById('mic').textContent === 'Speak');
 
   run.result = 'pass';
-  console.log('e2e PASS: ask → circle + arrow → Check In → step 2 → Check In → done; Live tool call → arrow + toolResponse');
+  console.log("e2e PASS: empty Ask → ready → ask → arrow → Done → step 2 → I'm not sure → rescue → Done → done; Live tool call → arrow + toolResponse");
 } catch (e) {
   failed = true;
   run.result = 'fail';

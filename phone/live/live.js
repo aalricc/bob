@@ -159,7 +159,7 @@ export function createPlayer(ctx = new AudioContext()) {
 
 /**
  * deps: { fetch, WebSocket, openMic(onChunk) → stop, player {play, clear}, frame() → b64 JPEG or '',
- *         tools {next_step, check_in, didnt_work}(args) → /api/bob reply,
+ *         tools {next_step, done, check_in, didnt_work}(args) → /api/bob reply,
  *         ui {heard(text), said(text), state(on), trace(row), stopped()}, now() }
  */
 export function createLive(deps) {

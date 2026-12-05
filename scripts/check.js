@@ -112,6 +112,17 @@ export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), W
     fix: `ttsModel: '${VOICE.ttsModel}', voice: '${VOICE.voice}'   (VOICE in ${CONFIG}: use a TTS model and voice your key can use)`,
   });
   list.push({
+    name: 'voice: Singapore accent (voice design, optional: BoB falls back to the prebuilt voice)',
+    optional: true,
+    run: async (p) => {
+      if (!VOICE.design) return;
+      const id = await p.designVoice(VOICE);
+      if (!/^voice_/.test(id)) throw new Error(`unexpected voice id ${id}`);
+      await p.speak('Press the blue second button, top left.', { voiceId: id });
+    },
+    fix: `design: { language_code: 'en' ... }   (VOICE.design in ${CONFIG}: try language_code 'en', or set design: null to keep ${VOICE.voice})`,
+  });
+  list.push({
     name: 'voice: listen (audio in → text)',
     run: async (p) => {
       if (!spoken) throw new Error('needs the speak check to pass first (its audio is the test clip)');
