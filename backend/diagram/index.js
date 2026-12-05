@@ -4,13 +4,15 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { arr, BOX, obj, str } from '../contracts/common.js';
+import { arr, BOX_OR_NONE, obj, str } from '../contracts/common.js';
 import { data, UNTRUSTED_RULE } from '../contracts/prompt.js';
 import { checkId } from '../fetch/cache.js';
 import { log } from '../contracts/log.js';
+import { BobError } from '../contracts/errors.js';
 
 const KEY_ID = /^[a-z0-9_]{1,24}$/;
-export const KEYS = obj({ keys: arr(obj({ id: str(24), label: str(40), box: BOX }), 90) });
+// box is loose here so one bad box cannot fail the whole list; bad ones are dropped in make().
+export const KEYS = obj({ keys: arr(obj({ id: str(24), label: str(40), box: BOX_OR_NONE }), 90) });
 
 const imagePath = (dir, id) => join(dir, `${checkId(id)}.diagram.jpg`);
 const keysPath = (dir, id) => join(dir, `${checkId(id)}.keys.json`);
@@ -49,7 +51,8 @@ export async function make({ device_id, make: brand, model, image }, { draw, cal
   );
   // Model output: only well-formed, unique ids reach a step.
   const seen = new Set();
-  const keys = found.keys.filter((k) => KEY_ID.test(k.id) && !seen.has(k.id) && seen.add(k.id));
+  const keys = found.keys.filter((k) => KEY_ID.test(k.id) && k.box.length === 4 && !seen.has(k.id) && seen.add(k.id));
+  if (!keys.length) throw new BobError('upstream', 'no buttons found on the drawn picture', { component: 'diagram', stage: 5 });
   await mkdir(guidesDir, { recursive: true });
   await put(imagePath(guidesDir, device_id), Buffer.from(picture, 'base64'));
   await put(keysPath(guidesDir, device_id), JSON.stringify({ keys })); // written last: its presence means "ready"

@@ -92,6 +92,19 @@ p, h1, h2 { margin: 0; }
 @media (orientation: landscape) and (max-height: 500px) { .cam { max-height: 62vh; } }
 [data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
 [data-phase="photo"] .corners { display: none; } /* the viewfinder corners collided with the buttons */
+/* ready: "This is X. What do you need help with?" with BoB's picture on top and the Ask box.
+   guide: the picture with numbered rings (the photo + arrow if there is no picture), the step, I'm done / I'm stuck, and
+   previous / next step. stuck-camera: take a photo of where they are stuck. stuck-photo: retake, circle, Speak / Ask. */
+#step-nav, #back-step { display: none; }
+[data-phase="guide"] #step-nav { display: grid; }
+[data-phase^="stuck"] #back-step { display: block; }
+.screen:not(:is([data-phase="guide"], [data-phase="ready"])) #diagram,
+:is([data-phase="guide"], [data-phase="ready"]).has-picture:not(.no-marks) #cam-card { display: none; }
+[data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
+[data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
+[data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }
+[data-phase="stuck-camera"] :is(#ask, #pen, #retake, .chip-badge) { display: none; }
+[data-phase="stuck-photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
 
 /* What to do */
@@ -101,7 +114,6 @@ p, h1, h2 { margin: 0; }
 /* BoB says */
 .diagram { padding: 10px; background: #fff; display: grid; place-items: center; scroll-margin-bottom: 90px; }
 .diagram canvas { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; }
-#run-screen.has-diagram .cam { max-height: 30vh; } /* photo and picture both fit above the Done bar */
 .says { padding: 16px; border: 1px solid var(--line); display: grid; gap: 8px; }
 .asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; min-width: 0; }
 .asked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -145,24 +157,18 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 #run-screen > *, .side > * { flex: none; }
 .side { display: contents; } /* phone: the wrapper vanishes; laptop: it becomes the right-hand column */
 #run-screen > #cam-card { flex: 1 1 0; min-height: 96px; align-self: center; max-width: 100%; }
-#run-screen.has-diagram .cam { max-height: none; }
 .instruction { font-size: 22px; line-height: 1.2; }
 .step-n { font-size: 13px; margin-bottom: -4px; }
 #says-label, #what-label { display: none; }
 .says { padding: 10px 14px; gap: 4px; }
 .says-text { font-size: 16px; }
 .diagram { padding: 6px; }
-.diagram canvas { max-height: 17dvh; }
 .btn { padding: 12px 16px; border-radius: 999px; }
 .input { padding: 11px 18px; border-radius: 999px; }
 .stack { gap: 8px; }
 .actions { padding: 6px 0 4px; }
 .divider { margin-top: 2px; }
 #judge { flex: none; }
-/* Answer screen: the photo is a thumbnail, so keep only Retake on it and give the room to the step and the picture. */
-#run-screen.has-diagram :is(#pen, .chip-badge) { display: none; }
-#run-screen.has-diagram #retake { top: 12px; }
-.diagram canvas { max-height: 15dvh; }
 
 /* Hover and pointer feedback for mouse users */
 .btn:hover, .pill:hover, .round:hover { filter: brightness(1.14); }
@@ -178,8 +184,20 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .side { display: flex; flex-direction: column; gap: 10px; grid-column: 2; min-height: 0; overflow-y: auto; padding-right: 4px; }
   .instruction { font-size: 28px; }
   .says-text { font-size: 17px; }
-  .diagram canvas { max-height: 30dvh; }
-  .actions { background: none; }
+    .actions { background: none; }
   .title { font-size: 48px; }
 }
 .asked svg { flex: none; }
+
+/* The guide flow on one screen. The picture (or the camera) is the hero and takes the height the text and buttons leave.
+   ready: picture + Ask box. guide: picture, step, I'm done / I'm stuck, previous / next. stuck: photo, then Speak / Ask. */
+.actions { display: none; }
+[data-phase="guide"] .actions { display: grid; }
+#run-screen > #diagram { flex: 1 1 0; min-height: 120px; position: relative; }
+#diagram canvas { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); max-width: none; max-height: none; object-fit: contain; }
+#step-nav .btn, #back-step { padding-top: 10px; padding-bottom: 10px; }
+@media (min-width: 800px) {
+  #run-screen > #diagram { grid-column: 1; grid-row: 1; }
+  #run-screen > #cam-card { grid-row: 1; }
+  .side { grid-row: 1; }
+}

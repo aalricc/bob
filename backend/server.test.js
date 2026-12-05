@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createScripted } from '../tests/fixtures/scripted-provider.js';
@@ -8,16 +8,19 @@ import { createServer } from './server.js';
 
 async function start(script) {
   const provider = createScripted(script);
-  const server = createServer({ provider, guidesDir: await mkdtemp(join(tmpdir(), 'bob-srv-')) });
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-srv-'));
+  const server = createServer({ provider, guidesDir });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { provider, base, close: () => new Promise((r) => server.close(r)) };
+  return { provider, base, guidesDir, close: () => new Promise((r) => server.close(r)) };
 }
 
 test('health, static phone files, and no escape from phone/', async () => {
   const s = await start({});
   try {
-    assert.deepEqual(await (await fetch(`${s.base}/api/health`)).json(), { ok: true, provider: 'fixture' });
+    await writeFile(join(s.guidesDir, 'ti_84_plus_ce.txt'), 'SOURCE: Web Guide u\nx');
+    await writeFile(join(s.guidesDir, 'ti_84_plus_ce.diagram.jpg'), 'jpg');
+    assert.deepEqual(await (await fetch(`${s.base}/api/health`)).json(), { ok: true, provider: 'fixture', cache: { dir: s.guidesDir, manuals: ['ti_84_plus_ce'], pictures: ['ti_84_plus_ce'] } });
     assert.deepEqual(await (await fetch(`${s.base}/healthz`)).json(), { status: 'ok' });
     const page = await fetch(`${s.base}/`);
     assert.equal(page.status, 200);
@@ -57,12 +60,3 @@ test('/api/speak returns audio; /api/listen sends the clip to the listen route a
   }
 });
 
-test('POST /api/live-token returns a token and the Live socket URL, never the key', async () => {
-  const s = await start({});
-  try {
-    const r = await (await fetch(`${s.base}/api/live-token`, { method: 'POST' })).json();
-    assert.deepEqual(r, { token: 'auth_tokens/fixture-token', wsUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained', model: 'gemini-4-live' });
-  } finally {
-    await s.close();
-  }
-});

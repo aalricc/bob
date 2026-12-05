@@ -32,6 +32,9 @@
     </section>
 
     <section id="run-screen" class="screen" data-phase="camera" hidden>
+      <div id="diagram" class="card diagram" data-testid="diagram" hidden>
+        <canvas id="diagram-canvas" data-testid="diagram-canvas" role="img"></canvas>
+      </div>
       <div id="cam-card" class="card cam">
         <video id="cam" autoplay playsinline muted></video>
         <canvas id="still" aria-hidden="true" hidden></canvas>
@@ -60,9 +63,6 @@
       <p id="what-label" class="label"></p>
       <p id="step-n" class="step-n" hidden></p>
       <h2 id="instruction" class="instruction" data-testid="instruction" aria-live="polite"></h2>
-      <div id="diagram" class="card diagram" data-testid="diagram" hidden>
-        <canvas id="diagram-canvas" data-testid="diagram-canvas" role="img"></canvas>
-      </div>
 
       <div id="says" hidden>
         <p id="says-label" class="label"></p>
@@ -83,6 +83,11 @@
       <p id="turn-label" class="label"></p>
       <div class="stack">
         <button id="quick-broken" class="btn btn-dark btn-block btn-left" data-testid="quick-broken" type="button"></button>
+        <div id="step-nav" class="row">
+          <button id="prev-step" class="btn btn-dark" data-testid="prev-step" type="button"></button>
+          <button id="next-step" class="btn btn-dark" data-testid="next-step" type="button"></button>
+        </div>
+        <button id="back-step" class="btn btn-dark btn-block" data-testid="back-step" type="button"></button>
         <form id="ask" class="stack">
           <input id="ask-input" class="input" data-testid="ask-input" type="text" maxlength="300" autocomplete="off">
           <div class="row">
