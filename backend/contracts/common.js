@@ -34,7 +34,8 @@ export const bobBody = obj(
   ['action'],
 );
 
-export const STATUSES = ['step', 'done', 'need_photo', 'stopped'];
+// ready: the device is named and BoB asks what the person needs (an Ask with no words).
+export const STATUSES = ['step', 'ready', 'done', 'need_photo', 'stopped'];
 
 // Every /api/bob reply has this shape, whatever happened.
 export function reply(session_id, status, fields = {}, trace = []) {

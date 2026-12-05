@@ -14,7 +14,6 @@ import * as verifyStage from '../verify/index.js';
 import * as rescueStage from '../rescue/index.js';
 
 export const RESCUE_RE = /didn.?t work|not working|doesn.?t work|why|stuck|error/i;
-const DEFAULT_GOAL = 'What is this and how do I use it?';
 const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; use a real store if BoB runs on more than one instance
 
 // Step 1 for an unseen device while its guide is still being searched for.
@@ -71,6 +70,15 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       const spot = await spotStage.run({ image, user_text, knownIds: await listIds(ctx.guidesDir) }, ctx);
       if (!spot.identified) return send('need_photo', { message: 'Show me the label with the model name.' });
       Object.assign(s, { device_id: spot.device_id, make: spot.make, model: spot.model, screen_state: spot.screen_state });
+    }
+
+    // An Ask with no words: name the device and ask what they need. The guide search starts now, so it is often
+    // ready by the time they answer.
+    if (!user_text && (action === 'ask' || !s.step)) {
+      if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (startSearch(s, ctx), READING);
+      Object.assign(s, { step: null, history: [], fails: 0, done: false });
+      const name = s.model.toLowerCase().startsWith(s.make.toLowerCase()) ? s.model : `${s.make} ${s.model}`.trim();
+      return send('ready', { message: `This is ${name || 'your device'}. What do you need help with?` });
     }
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
@@ -130,19 +138,24 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     }
 
     // Ask (or done / help / check-in with no step yet): start the goal over at step 1.
-    Object.assign(s, { goal: user_text || DEFAULT_GOAL, history: [], fails: 0, done: false, step: null });
+    Object.assign(s, { goal: user_text, history: [], fails: 0, done: false, step: null });
     return showStep(await sliceStage.run({ session: s, image, screen_state: s.screen_state }, ctx));
   }
 
   // Stage 3 for an unseen device. The search keeps going after this reply if it is slow, and saves the guide for the next
   // tap; until then the step comes from the photo. A failed search is dropped, so the next tap starts a fresh one.
-  async function searchGuide(s, ctx) {
+  function startSearch(s, ctx) {
     let search = searching.get(s.device_id);
     if (!search) {
       search = fetchStage.run({ device_id: s.device_id, make: s.make, model: s.model }, ctx).finally(() => searching.delete(s.device_id));
       search.catch((e) => log('fetch', 3, `${s.device_id}: guide search failed (${e.code ?? e.message}); the next tap tries again`));
       searching.set(s.device_id, search);
     }
+    return search;
+  }
+
+  async function searchGuide(s, ctx) {
+    const search = startSearch(s, ctx);
     const guide = await Promise.race([search, wait(guideWaitMs)]);
     if (guide) return guide;
     log('fetch', 3, `${s.device_id}: guide not ready after ${guideWaitMs / 1000} s; answering from the photo while the search goes on`);
