@@ -103,7 +103,13 @@ p, h1, h2 { margin: 0; }
 .diagram canvas { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; }
 #run-screen.has-diagram .cam { max-height: 30vh; } /* photo and picture both fit above the Done bar */
 .says { padding: 16px; border: 1px solid var(--line); display: grid; gap: 8px; }
-.asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 15px; }
+.asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; min-width: 0; }
+.asked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asked { cursor: pointer; }
+.asked.truncated::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 2px 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.asked.open { align-items: flex-start; }
+.asked.open span { white-space: normal; overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
+.asked.open.truncated::after { margin-top: 6px; transform: rotate(-135deg); }
 .says-text { font-size: 17px; }
 .says-text:empty { display: none; }
 
@@ -156,7 +162,6 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 /* Answer screen: the photo is a thumbnail, so keep only Retake on it and give the room to the step and the picture. */
 #run-screen.has-diagram :is(#pen, .chip-badge) { display: none; }
 #run-screen.has-diagram #retake { top: 12px; }
-#asked { display: none; }
 .diagram canvas { max-height: 15dvh; }
 
 /* Hover and pointer feedback for mouse users */
@@ -177,3 +182,4 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .actions { background: none; }
   .title { font-size: 48px; }
 }
+.asked svg { flex: none; }

@@ -344,11 +344,24 @@ function boot() {
   }
 
   function showSays(says) {
-    $('says').hidden = !says;
+    $('says').hidden = !says && !asked; // your own last message stays visible even when BoB adds no text
     $('says-text').textContent = says;
     $('asked').hidden = !asked;
     $('asked-text').textContent = `${S.youAsked} ${asked}`;
+    setAskedOpen(false);
+    const t = $('asked-text'); // show the chevron only when the line is cut off
+    requestAnimationFrame(() => $('asked').classList.toggle('truncated', t.scrollWidth > t.clientWidth));
   }
+  function setAskedOpen(open) {
+    $('asked').classList.toggle('open', open);
+    $('asked').setAttribute('aria-expanded', String(open));
+  }
+  $('asked').addEventListener('click', () => setAskedOpen(!$('asked').classList.contains('open')));
+  $('asked').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    setAskedOpen(!$('asked').classList.contains('open'));
+  });
 
   function render(view) {
     const step = view.status === 'step';
