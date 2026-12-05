@@ -14,5 +14,6 @@ export function createScripted(script) {
   }
   // A tiny valid WAV header with no samples, so /api/speak can be tested without a key.
   const speak = async (text) => (calls.push({ route: 'speak', text }), { audio: Buffer.from('RIFF$\0\0\0WAVEfmt '), mime: 'audio/wav' });
-  return { name: 'fixture', send, speak, calls, routes: () => calls.map((c) => c.route) };
+  const liveToken = async (setup) => (calls.push({ route: 'live-token', setup }), 'auth_tokens/fixture-token');
+  return { name: 'fixture', send, speak, liveToken, calls, routes: () => calls.map((c) => c.route) };
 }

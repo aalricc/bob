@@ -40,6 +40,19 @@ export const ROUTE_LIMIT_MS = { fetch: 180000, 'fetch.video': 180000 };
 // The limit is multiplied by this, by provider name. Tests use a tiny factor so a cut-off call is quick.
 export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
 
+// Gemini 4 Live (docs/live-notes.md): the voice and conversation layer. It talks in the user's own language and calls
+// BoB's tools for each step, so the grounded manual + RLM pipeline still decides what to point at. MINIMAL thinking keeps
+// replies fast and is the only level where tool scheduling works. The phone connects with a short-lived token, never the key.
+export const LIVE = {
+  model: 'gemini-4-live',
+  voice: 'Kore',
+  thinkingLevel: 'MINIMAL',
+  silenceMs: 700, // how long a pause ends the user's turn (docs suggest 500-800)
+  tokenMinutes: 30, // a token's whole life; one conversation per token
+  wsUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained',
+  tokenUrl: 'https://generativelanguage.googleapis.com/v1beta/auth_tokens',
+};
+
 // MIT RLM caps (backend/rlmenv).
 export const RLM = {
   maxIters: { slice: 4, rescue: 6 },
