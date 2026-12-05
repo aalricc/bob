@@ -23,6 +23,8 @@ export const S = {
   askPlaceholder: 'Say it, type it, or just tap Ask',
   askLabel: 'Your question',
   mic: 'Speak',
+  stopTalking: 'Stop talking',
+  liveStopped: 'Voice chat stopped. Tap Speak to start again.',
   listening: 'Listening…',
   recording: 'Tap to stop',
   send: 'Ask',

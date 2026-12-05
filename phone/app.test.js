@@ -43,4 +43,5 @@ test('drawArrow: direction wins, else the side with more room', () => {
   assert.equal(drawArrow(fakeCtx(), [100, 400, 200, 500], 'bottom', 1000, 1000), 'bottom');
   assert.equal(drawArrow(fakeCtx(), [100, 400, 200, 500], 'left', 1000, 1000), 'bottom');
   assert.equal(drawArrow(fakeCtx(), [800, 400, 900, 500], 'none', 1000, 1000), 'top');
+  assert.equal(drawArrow(fakeCtx(), [20, 400, 80, 500], 'top', 1000, 1000), 'bottom', 'no room above: flips');
 });

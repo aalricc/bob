@@ -102,8 +102,71 @@ try {
   assert.deepEqual(modelRoutes, ['spot', 'fetch', 'slice', 'slice', 'verify', 'slice', 'verify']);
   assert.deepEqual(errors, [], 'no page errors');
   run.routes = provider.routes();
+
+  // Gemini Live: a stubbed token + a fake socket in the page. Live asks for a step through the next_step tool;
+  // the phone runs the normal ask flow (arrow drawn) and answers with a toolResponse.
+  const talk = await (await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 400, height: 860 } })).newPage();
+  talk.on('pageerror', (e) => errors.push(e.message));
+  await talk.route('**/api/live-token', (r) => r.fulfill({ json: { token: 'tok', wsUrl: 'wss://live.invalid/ws', model: 'gemini-4-live' } }));
+  await talk.addInitScript(() => {
+    window.__ws = [];
+    window.WebSocket = class FakeLive {
+      constructor(url) {
+        this.url = url;
+        this.sent = [];
+        this.readyState = 0;
+        window.__ws.push(this);
+        setTimeout(() => { this.readyState = 1; this.onopen?.(); });
+      }
+      send(d) {
+        const m = JSON.parse(d);
+        this.sent.push(m);
+        if (m.setup) setTimeout(() => this.emit({ setupComplete: {} }));
+      }
+      emit(msg) { this.onmessage?.({ data: JSON.stringify(msg) }); }
+      close() { this.readyState = 3; }
+    };
+  });
+  await talk.goto(base);
+  await talk.getByTestId('start').click();
+  await talk.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
+  await talk.locator('#mic').click();
+  await talk.waitForFunction(() => document.getElementById('mic').textContent === 'Stop talking');
+  const ws = await talk.evaluate(() => ({ url: window.__ws[0].url, first: window.__ws[0].sent[0] }));
+  assert.equal(ws.url, 'wss://live.invalid/ws?access_token=tok');
+  assert.deepEqual(ws.first, { setup: { model: 'models/gemini-4-live' } });
+  await talk.waitForFunction(() => window.__ws[0].sent.some((m) => m.realtimeInput?.audio?.mimeType === 'audio/pcm;rate=16000'), null, { timeout: 10000 });
+  await talk.waitForFunction(() => window.__ws[0].sent.some((m) => m.realtimeInput?.video?.mimeType === 'image/jpeg'), null, { timeout: 5000 });
+
+  await talk.evaluate(() => {
+    const ws = window.__ws[0];
+    ws.emit({ serverContent: { inputTranscription: { text: 'how do I graph' } } });
+    ws.emit({ toolCall: { functionCalls: [{ id: 'call-1', name: 'next_step', args: { question: 'how do I graph' } }] } });
+  });
+  await talk.waitForFunction(() => window.__ws[0].sent.some((m) => m.toolResponse));
+  const answer = await talk.evaluate(() => window.__ws[0].sent.find((m) => m.toolResponse).toolResponse.functionResponses[0]);
+  assert.equal(answer.id, 'call-1');
+  assert.equal(answer.name, 'next_step');
+  assert.equal(answer.response.status, 'step');
+  assert.match(answer.response.instruction, /press/i);
+  assert.equal(answer.response.scheduling, 'WHEN_IDLE');
+  run.liveToolResponse = answer;
+  run.overlayPixelsLive = await talk.getByTestId('overlay').evaluate((c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+  assert.ok(run.overlayPixelsLive > 500, 'Live step draws the arrow');
+  assert.equal(await talk.evaluate(() => document.getElementById('cam').paused), false, 'camera stays live during a Live chat');
+  await talk.getByTestId('judge-toggle').click();
+  assert.match(await talk.getByTestId('judge').textContent(), /connected gemini-4-live[\s\S]*tool next_step/);
+  await talk.screenshot({ path: join(OUT, '05-live-step.png'), fullPage: true });
+  await talk.locator('#mic').click();
+  await talk.waitForFunction(() => document.getElementById('mic').textContent === 'Speak');
+
   run.result = 'pass';
-  console.log('e2e PASS: ask → circle + arrow → Check In → step 2 → Check In → done');
+  console.log('e2e PASS: ask → circle + arrow → Check In → step 2 → Check In → done; Live tool call → arrow + toolResponse');
 } catch (e) {
   failed = true;
   run.result = 'fail';

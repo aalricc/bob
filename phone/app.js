@@ -1,4 +1,5 @@
 import { S } from './strings.js';
+import { createLive, createPlayer, openMic } from './live/live.js';
 
 const MAX_SIDE = 1024;
 const SETTLE_MS = 800;
@@ -28,7 +29,7 @@ export function toView(r) {
 
 /**
  * A yellow ellipse around the box and a thick yellow arrow pointing at it. box = [ymin,xmin,ymax,xmax] in 0–1000 of the photo.
- * The arrow comes from above for `top*`, from below for `bottom*`, else from the side with more room.
+ * The arrow comes from above for `top*`, from below for `bottom*` (if it fits there), else from the side with more room.
  * Returns 'top' | 'bottom' (where the arrow came from), or null when nothing was drawn.
  */
 export function drawArrow(ctx, box, direction, w, h) {
@@ -39,11 +40,12 @@ export function drawArrow(ctx, box, direction, w, h) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const rx = (x1 - x0) / 2 + pad, ry = (y1 - y0) / 2 + pad;
   const dir = String(direction || '');
-  const fromTop = dir.startsWith('top') ? true
-    : dir.startsWith('bottom') ? false
-    : cy - ry >= h - (cy + ry);
   const lw = Math.max(5, Math.min(w, h) / 70);
   const len = Math.max(60, h / 7);
+  const above = cy - ry, below = h - (cy + ry);
+  const asked = dir.startsWith('top') ? true : dir.startsWith('bottom') ? false : null;
+  // The model's side wins unless the arrow would not fit there (a box at the photo's edge).
+  const fromTop = asked === null || (asked ? above : below) < len * 0.6 ? above >= below : asked;
   const s = fromTop ? -1 : 1;
   const tipY = cy + s * (ry + lw);
   const tailY = fromTop ? Math.max(lw, tipY - len) : Math.min(h - lw, tipY + len);
@@ -77,10 +79,10 @@ export function drawArrow(ctx, box, direction, w, h) {
 }
 
 /** Current video frame (plus any `marks` canvas drawn on top) as base64 JPEG, no data: prefix, long side ≤ 1024px. '' when no frame yet. */
-export function grabFrame(video, marks) {
+export function grabFrame(video, marks, maxSide = MAX_SIDE) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return '';
-  const k = Math.min(1, MAX_SIDE / Math.max(vw, vh));
+  const k = Math.min(1, maxSide / Math.max(vw, vh));
   const c = document.createElement('canvas');
   c.width = Math.round(vw * k);
   c.height = Math.round(vh * k);
@@ -108,6 +110,10 @@ function boot() {
   let soundOn = true;
   let inking = false;
   let asked = '';
+  let lastCalls = [];
+  const liveRows = []; // judge rows from Live events; they stay across replies
+  let talk = null; // the Gemini Live session while Speak is on
+  let talkPlayer = null;
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
     'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'check-in': S.checkIn, 'didnt-work': S.didntWork,
@@ -128,6 +134,7 @@ function boot() {
     soundOn = on;
     soundToggle.textContent = on ? S.soundOn : S.soundOff;
     soundToggle.setAttribute('aria-pressed', String(on));
+    talkPlayer?.mute(!on); // Live keeps listening; only its voice is muted
     if (!on) {
       player.pause();
       if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -236,11 +243,12 @@ function boot() {
     overlay.width = video.videoWidth || overlay.clientWidth;
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
-    if (view.speak) speak(view.speak);
+    if (view.speak && !talk?.on) speak(view.speak); // during a Live chat, Live says it in the person's language
   }
 
   function renderJudge(view) {
-    const rows = view.judge.calls.map((c) => {
+    lastCalls = view.judge.calls;
+    const rows = [...lastCalls, ...liveRows].map((c) => {
       const tr = document.createElement('tr');
       for (const v of [c.stage, c.route, `${c.model || ''}/${c.level || ''}`, c.status, c.ms, c.note]) {
         tr.append(Object.assign(document.createElement('td'), { textContent: v ?? '' }));
@@ -271,8 +279,9 @@ function boot() {
   }
 
   // --- the one request ---
-  async function call(action, userText) {
-    if (busy) return;
+  // Returns the /api/bob reply, so Live's tools can answer with it. keepCamera: Live keeps the camera running.
+  async function call(action, userText, { keepCamera = false } = {}) {
+    if (busy) return { status: 'busy', message: 'Still working on the last request.' };
     if (action === 'ask') asked = userText || '';
     setBusy(true);
     try {
@@ -301,11 +310,14 @@ function boot() {
       renderJudge(view);
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
       if (reply.status !== 'step') live();
+      else if (keepCamera) video.play().catch(() => {}); // the arrow stays on until the next reply
+      return reply;
     } catch {
       setBusy(false);
       instruction.textContent = S.again;
       showSays(S.error);
       live();
+      return { status: 'error', message: S.error };
     }
   }
 
@@ -371,6 +383,51 @@ function boot() {
     mic.textContent = S.recording;
   }
 
-  if (window.MediaRecorder || Rec) mic.addEventListener('click', () => (window.MediaRecorder ? record() : browserListen()));
-  else mic.hidden = true;
+  // Speak: a Gemini Live conversation first; the record → /api/listen path if Live cannot start.
+  const canTalk = 'AudioWorkletNode' in window && 'WebSocket' in window;
+  const liveRow = (row) => {
+    liveRows.push({ stage: 'live', route: 'live', model: 'gemini-4-live', level: '', ms: '', ...row });
+    renderJudge({ judge: { calls: lastCalls } });
+  };
+  function makeTalk() {
+    talkPlayer = createPlayer();
+    talkPlayer.mute(!soundOn);
+    return createLive({
+      fetch: (...a) => fetch(...a),
+      WebSocket,
+      openMic,
+      player: talkPlayer,
+      frame: () => (video.paused ? '' : grabFrame(video, null, 640)),
+      tools: {
+        next_step: ({ question }) => call('ask', String(question ?? ''), { keepCamera: true }),
+        check_in: () => call('check_in', '', { keepCamera: true }),
+        didnt_work: ({ what_happened }) => call('ask', `that didn't work: ${what_happened ?? ''}`.trim(), { keepCamera: true }),
+      },
+      ui: {
+        heard: (t) => { asked = t; showSays($('says-text').textContent); },
+        said: (t) => showSays(t),
+        state: (on) => { mic.textContent = on ? S.stopTalking : S.mic; },
+        trace: liveRow,
+        stopped: () => showSays(S.liveStopped),
+      },
+    });
+  }
+
+  if (canTalk || window.MediaRecorder || Rec) {
+    mic.addEventListener('click', async () => {
+      if (talk?.on) return talk.stop();
+      if (recorder) return recorder.stop();
+      if (canTalk) {
+        try {
+          talk = makeTalk();
+          await talk.start();
+          return;
+        } catch {
+          talkPlayer?.close();
+          talkPlayer = null;
+        }
+      }
+      window.MediaRecorder ? record() : browserListen();
+    });
+  } else mic.hidden = true;
 }

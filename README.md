@@ -71,8 +71,13 @@ Cloud Run sets `PORT` itself. The server listens on `0.0.0.0:$PORT` and serves t
 
 ## On the day
 
-1. `npm run check` → `ALL OK`.
-2. **Run the TI-84 once before the demo so its guide is cached.** Open BoB, point it at the calculator and ask anything. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
-3. Open the Cloud Run URL (or `npm run phone`) on the phone and allow camera and microphone.
-4. Demo: point at the TI-84 → ask "How do I work out 12 times 7?" → follow the circle and arrow → **Check In** after each step → done.
-5. Open **Judge view** to show the trace: every stage, model, thinking level, timing, and how few guide characters each RLM slice read.
+The demo uses a **real TI-84 Plus CE** held up to the phone camera. The web emulator (`npm run live`) is only the pre-demo check.
+
+1. `npm run check` → `ALL OK`. Optionally run `npm run live` for an end-to-end check on the emulator.
+2. Open the Cloud Run URL (or `npm run phone`) on the phone, tap **Start**, and allow camera and microphone.
+3. **Cache first.** Hold up the same TI-84 and ask one question before the demo, so its manual is cached. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
+4. **Frame it.** Fill most of the camera with the calculator, keys facing the phone, tilted a little to avoid screen glare.
+5. **Hold still.** After pressing a key, hold the calculator where it was before saying "done" or tapping **Check In**.
+6. Demo with buttons: ask "How do I work out 12 times 7?" → follow the yellow circle and arrow → **Check In** after each step → done.
+7. **With Live on** (tap **Speak**), just talk: "how do I work out 12 times 7?", "ok done", "that didn't work".
+8. Open **Judge view** to show the trace: every stage, model, thinking level and timing, Live tool calls, and how few guide characters each RLM slice read.

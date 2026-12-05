@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T02:07:25.510Z",
+  "started": "2026-12-05T02:18:56.634Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
+      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -23,7 +23,7 @@
           "model": "gemini-4-hydrogen",
           "level": "low",
           "status": "ok",
-          "ms": 1,
+          "ms": 0,
           "note": ""
         },
         {
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
+      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "session_id": "67e55e1b-dc75-4a56-958c-3a548d8b19a6",
+      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -127,6 +127,18 @@
     "verify",
     "speak"
   ],
+  "liveToolResponse": {
+    "id": "call-1",
+    "name": "next_step",
+    "response": {
+      "status": "step",
+      "step_number": 1,
+      "instruction": "Now press the graph button, top right.",
+      "message": "",
+      "scheduling": "WHEN_IDLE"
+    }
+  },
+  "overlayPixelsLive": 11857,
   "result": "pass",
-  "finished": "2026-12-05T02:07:28.212Z"
+  "finished": "2026-12-05T02:19:00.749Z"
 }
