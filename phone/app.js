@@ -165,7 +165,7 @@ function boot() {
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const doneStep = $('done-step'), notSure = $('not-sure');
   const prevStep = $('prev-step'), startOver = $('start-over'), backStep = $('back-step');
-  const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
+  const instruction = $('instruction'), stepN = $('step-n'), dots = $('step-dots'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake'), actions = $('actions');
   const player = new Audio();
   const picture = new Image();
@@ -420,6 +420,12 @@ function boot() {
     setAskedOpen(!$('asked').classList.contains('open'));
   });
 
+  // One dot per step written so far (the total is not known up front): done, the one on screen, and any you went back past.
+  function paintDots(show) {
+    dots.hidden = !show || steps.length < 2;
+    dots.replaceChildren(...steps.map((_, i) => Object.assign(document.createElement('i'), { className: i < at ? 'done' : i === at ? 'now' : '' })).slice(-12));
+  }
+
   function render(view) {
     const step = view.status === 'step';
     const wrapUp = view.status === 'done' && mode === 'done'; // the last step is done: Finish is the one button
@@ -427,6 +433,7 @@ function boot() {
     actions.hidden = !(view.canDone || wrapUp);
     doneStep.textContent = wrapUp ? S.finish : S.doneStep;
     stepN.hidden = !step;
+    paintDots(step);
     stepN.textContent = `${S.stepN} ${view.step.n}${view.face && view.face !== 'front' ? ` · ${S.faces[view.face] ?? view.face}` : ''}${view.marks.length > 1 ? ` · ${S.pressRings} 1–${view.marks.length}` : ''}`;
     badge.textContent = view.badge;
     showSays(view.status === 'done' ? '' : view.says);
@@ -446,6 +453,7 @@ function boot() {
     asked = '';
     instruction.textContent = text;
     stepN.hidden = !steps[at];
+    paintDots(steps[at]);
     stepN.textContent = `${S.stepN} ${at + 1} · ${steps[at]?.arrow.label}`;
     showSays('');
   }

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from '../../backend/server.js';
 import { createScripted } from '../fixtures/scripted-provider.js';
@@ -13,7 +14,7 @@ import { createScripted } from '../fixtures/scripted-provider.js';
 RLM.inlineChars = 0; // the script answers the REPL loop one step at a time
 RLM.ahead = 0;
 
-const OUT = new URL('../../evidence/v2/scripted/', import.meta.url).pathname;
+const OUT = fileURLToPath(new URL('../../evidence/v2/scripted/', import.meta.url));
 const GUIDE = Array.from({ length: 300 }, (_, i) => `${i + 1}. Line ${i + 1} of the guide.`).join('\n');
 const step = (n, text, box) => ({ step_number: n, instruction_text: text, target_box: box, arrow_direction: 'top', source_badge: 'Official Manual', expected_result: 'The screen changes.', view: 'front' });
 

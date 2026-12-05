@@ -1,6 +1,10 @@
 # The RLM REPL: GUIDE_TEXT lives here, never in a prompt. Node sends code as JSON lines; we exec it and send back what it printed.
 # shortcut: word ban + restricted builtins + no module objects + empty env is best-effort, not a real sandbox; run the REPL in its own locked-down container before BoB serves untrusted users at scale.
-import sys, json, re, resource, types
+import sys, json, re, types
+try:
+    import resource
+except ImportError:  # Windows has no resource module, so no memory cap there
+    resource = None
 
 with open(sys.argv[1], encoding='utf-8') as f:
     GUIDE_TEXT = f.read()
@@ -21,7 +25,7 @@ RE = types.SimpleNamespace(search=re.search, match=re.match, fullmatch=re.fullma
                            sub=re.sub, split=re.split, compile=re.compile, escape=re.escape, I=re.I, IGNORECASE=re.I, M=re.M, MULTILINE=re.M)
 # A memory cap, so a runaway string cannot take the whole server down with it. Works on Linux (Cloud Run); macOS refuses it.
 try:
-    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
+    resource and resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
 except (ValueError, OSError):
     pass
 

@@ -112,12 +112,16 @@ p, h1, h2 { margin: 0; }
 
 /* What to do */
 .step-n { color: var(--muted); font-size: 15px; }
+.dots { display: flex; gap: 6px; align-items: center; height: 8px; margin-bottom: -2px; }
+.dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); }
+.dots i.done { background: var(--accent); }
+.dots i.now { width: 22px; background: var(--yellow); }
 .instruction { font-size: 26px; line-height: 1.22; font-weight: 800; letter-spacing: -.2px; }
 
 /* BoB says */
 .diagram { padding: 10px; background: #fff; display: grid; place-items: center; scroll-margin-bottom: 90px; }
 .diagram canvas { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; }
-.says { padding: 16px; border: 1px solid var(--line); display: grid; gap: 8px; }
+.says { padding: 16px; background: var(--card-2); display: grid; gap: 8px; } /* a tonal step up from the page, no outline */
 .asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; min-width: 0; }
 .asked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asked { cursor: pointer; }
@@ -239,7 +243,7 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 }
 @media (max-height: 500px) {
   .instruction { font-size: 20px; }
-  .step-n { display: none; }
+  .step-n, .dots { display: none; }
   .btn, .input { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
 }
 #step-nav { order: 9; }
