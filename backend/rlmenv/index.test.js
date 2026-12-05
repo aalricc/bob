@@ -86,3 +86,16 @@ test('a missing python3 gives an error result, not a crash', async () => {
     await repl.close();
   }
 });
+
+test('sandbox: no path from re to sys/os; a memory bomb fails inside the REPL', async () => {
+  const repl = await openRepl('abc', { subQuery: async () => '' });
+  try {
+    assert.match((await repl.run("x = re.enum")).error, /AttributeError/);
+    assert.match((await repl.run("x = re.functools")).error, /AttributeError/);
+    assert.equal((await repl.run("print(len(re.findall('b', GUIDE_TEXT)))")).output.trim(), '1');
+    if (process.platform === 'linux') assert.match((await repl.run("s = 'x' * (2 ** 31)")).error, /MemoryError/); // macOS ignores the cap
+    assert.equal((await repl.run("print('still alive')")).output.trim(), 'still alive');
+  } finally {
+    await repl.close();
+  }
+});

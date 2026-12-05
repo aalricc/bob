@@ -109,14 +109,17 @@ A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator
 Judges open the deployed Cloud Run URL with whatever device they have.
 
 1. Keep the service warm: `--max-instances=1` and the guide cache in the bucket.
-2. A new device takes the cold path once (up to a few minutes while BoB finds its manual). Every later question about it is fast.
+2. On a device BoB has never seen:
+   - Step 1 arrives in about 10–20 s, read from the photo (badge "Reading your device").
+   - Meanwhile BoB searches for the manual (official → video → web; a slow or failed source moves on to the next) and saves it.
+   - From the next step on, the badge shows the real source.
+   - If nothing is found, the device stays "Reading your device". If the search errored, the next tap tries again.
 3. Tips for them:
    - Fill the camera with the device and its labels.
    - Show the model label if BoB asks.
    - Use the pen to circle the part you mean.
    - Tap **Check In** after each step.
-4. If no guide exists online, BoB says so through its badge ("Reading your device") and works from the visible labels.
-5. BoB refuses mains wiring, opening the case, and password or account resets, and says to ask a technician.
+4. BoB refuses mains wiring, opening the case, and password or account resets, and says to ask a technician.
 
 ## Known unproven
 
