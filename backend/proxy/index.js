@@ -22,7 +22,7 @@ export function createProxy({ provider }) {
     }
   }
 
-  // request: { route, system, parts: [{text}|{image}|{video}], schema, search? }
+  // request: { route, system, parts: [{text}|{image}|{video}|{audio,mime}], schema, search?, retrySlow? (default true) }
   // meta: { stage, onTrace(row), note? }. Returns { data, citations }.
   async function callModel(request, meta = {}) {
     const { route } = request;
@@ -50,7 +50,7 @@ export function createProxy({ provider }) {
           reply = await sendWithin(limitMs, { route, model, level, system: request.system, parts: request.parts, schema: request.schema, search: Boolean(request.search) });
         } catch (e) {
           if (e !== SLOW) throw e;
-          if (++slow === 2) throw new BobError('slow', `no answer after ${limitMs / 1000} s, twice`, where);
+          if (++slow === 2 || request.retrySlow === false) throw new BobError('slow', `no answer after ${limitMs / 1000} s, twice`, where);
           trace('retry', `slow: no answer after ${limitMs / 1000} s, trying again`);
           continue;
         }

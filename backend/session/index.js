@@ -1,5 +1,6 @@
 // The whole BoB flow (spec §4.3): one handle(body) per tap, an in-memory session per session_id.
 import { randomUUID } from 'node:crypto';
+import { GUIDE_WAIT_MS } from '../config/models.js';
 import { BobError } from '../contracts/errors.js';
 import { bobBody, reply } from '../contracts/common.js';
 import { log } from '../contracts/log.js';
@@ -16,8 +17,13 @@ export const RESCUE_RE = /didn.?t work|not working|doesn.?t work|why|stuck|error
 const DEFAULT_GOAL = 'What is this and how do I use it?';
 const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; use a real store if BoB runs on more than one instance
 
-export function createSessions({ callModel, guidesDir }) {
+// Step 1 for an unseen device while its guide is still being searched for.
+const READING = { text: '', badge: 'Reading your device', source_url: '', fallback: true, pending: true };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
+
+export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS }) {
   const sessions = new Map();
+  const searching = new Map(); // device_id → the one guide search running for it, shared by every session
 
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
@@ -68,9 +74,7 @@ export function createSessions({ callModel, guidesDir }) {
     }
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
-    if (!s.guide) {
-      s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await fetchStage.run({ device_id: s.device_id, make: s.make, model: s.model }, ctx));
-    }
+    if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
 
     const showStep = (out, extra = '') => {
       const step = out.step;
@@ -115,5 +119,20 @@ export function createSessions({ callModel, guidesDir }) {
     return showStep(await sliceStage.run({ session: s, image, screen_state: s.screen_state }, ctx));
   }
 
-  return { handle, sessions };
+  // Stage 3 for an unseen device. The search keeps going after this reply if it is slow, and saves the guide for the next
+  // tap; until then the step comes from the photo. A failed search is dropped, so the next tap starts a fresh one.
+  async function searchGuide(s, ctx) {
+    let search = searching.get(s.device_id);
+    if (!search) {
+      search = fetchStage.run({ device_id: s.device_id, make: s.make, model: s.model }, ctx).finally(() => searching.delete(s.device_id));
+      search.catch((e) => log('fetch', 3, `${s.device_id}: guide search failed (${e.code ?? e.message}); the next tap tries again`));
+      searching.set(s.device_id, search);
+    }
+    const guide = await Promise.race([search, wait(guideWaitMs)]);
+    if (guide) return guide;
+    log('fetch', 3, `${s.device_id}: guide not ready after ${guideWaitMs / 1000} s; answering from the photo while the search goes on`);
+    return READING;
+  }
+
+  return { handle, sessions, searching };
 }

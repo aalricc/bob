@@ -149,3 +149,27 @@ test('a new ask mid-walkthrough starts the new goal at step 1 (spec 4.3 step 6)'
   assert.equal(sessions.get(a.session_id).goal, 'mean of a list');
   assert.deepEqual(sessions.get(a.session_id).history, []);
 });
+
+test('unseen device, slow guide search: step 1 comes from the photo; the search finishes, saves, and the next step uses the manual', async () => {
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const provider = createScripted({
+    spot: SPOT,
+    fetch: async () => (await gate, { found: true, source_url: 'https://ti.com/m.pdf', guide_text: GUIDE }),
+    slice: [final(1), final(2)],
+    verify: { worked: true, all_done: false, sees: 'x', target_box: [] },
+  });
+  const { callModel } = createProxy({ provider });
+  const { handle, searching } = createSessions({ callModel, guidesDir, guideWaitMs: 20 });
+  const a = await handle({ action: 'ask', image: IMG, user_text: 'invert a matrix' });
+  assert.equal(a.status, 'step');
+  assert.equal(a.source_badge, 'Reading your device');
+  assert.equal(searching.size, 1, 'the search keeps going');
+  release();
+  await searching.get('ti_84_plus_ce');
+  const b = await handle({ action: 'check_in', image: IMG, session_id: a.session_id });
+  assert.equal(b.step_number, 2);
+  assert.equal(b.source_badge, 'Official Manual');
+  assert.equal(provider.routes().filter((r) => r === 'fetch').length, 1, 'one search, shared');
+});

@@ -36,7 +36,9 @@ export const API = {
 // How long one call may take before the proxy gives up and tries once more. Doubled for a search call.
 export const CALL_LIMIT_MS = { low: 30000, medium: 45000, high: 90000 };
 // Per-route override: one manual extraction is slow, and it runs once per device.
-export const ROUTE_LIMIT_MS = { fetch: 180000, 'fetch.video': 180000 };
+export const ROUTE_LIMIT_MS = { fetch: 120000, 'fetch.video': 120000 };
+// An unseen device: wait this long for its guide, then answer step 1 from the photo while the search finishes and saves.
+export const GUIDE_WAIT_MS = 10000;
 // The limit is multiplied by this, by provider name. Tests use a tiny factor so a cut-off call is quick.
 export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
 

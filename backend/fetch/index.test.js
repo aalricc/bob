@@ -118,3 +118,25 @@ test('cache: missing file → null, missing dir → [], header with no url parse
   assert.deepEqual(await readdir(t.guidesDir), ['abc.txt']); // no temp file left behind
   await t.done();
 });
+
+import { BobError as BobErr } from '../contracts/errors.js';
+import { createProxy as makeProxy } from '../proxy/index.js';
+import { createScripted as scripted } from '../../tests/fixtures/scripted-provider.js';
+import { run as runFetch } from './index.js';
+import { mkdtemp as mkd, readdir as ls, readFile as rf } from 'node:fs/promises';
+import { tmpdir as tmp } from 'node:os';
+import { join as pj } from 'node:path';
+
+test('a slow manual tier moves on to the next source; a tier error plus "found nothing" elsewhere saves no file', async () => {
+  const dir = await mkd(pj(tmp(), 'bob-tiers-'));
+  const byTier = (manual, rest) => async (req) => (/official user manual/i.test(req.system) ? manual() : rest(req));
+  const p1 = scripted({ fetch: byTier(() => new BobErr('slow', 'x'), (req) => (req.schema.properties.urls ? { found: false, urls: [] } : { found: true, source_url: 'https://forum.example/ti84', guide_text: 'MATRIX\\nPress 2nd x-1.' })) });
+  const g = await runFetch({ device_id: 'ti_84_plus_ce', make: 'TI', model: '84' }, { callModel: makeProxy({ provider: p1 }).callModel, guidesDir: dir });
+  assert.equal(g.badge, 'Web Guide');
+  assert.match(await rf(pj(dir, 'ti_84_plus_ce.txt'), 'utf8'), /^SOURCE: Web Guide https:\/\/forum.example\/ti84/);
+
+  const dir2 = await mkd(pj(tmp(), 'bob-tiers-'));
+  const p2 = scripted({ fetch: byTier(() => new BobErr('network', 'x'), (req) => (req.schema.properties.urls ? { found: false, urls: [] } : { found: false, source_url: '', guide_text: '' })) });
+  await assert.rejects(runFetch({ device_id: 'casio_fx_991', make: 'Casio', model: 'fx' }, { callModel: makeProxy({ provider: p2 }).callModel, guidesDir: dir2 }), { code: 'network' });
+  assert.deepEqual(await ls(dir2), []);
+});
