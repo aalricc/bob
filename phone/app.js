@@ -330,7 +330,7 @@ function boot() {
   function setPhase() {
     const shot = still.hidden ? 'camera' : 'photo';
     $('run-screen').dataset.phase = mode === 'stuck' ? `stuck-${shot}` : mode || shot;
-    if (mode === 'guide' || mode === 'ready') stopCamera(); // the picture is on screen, not the camera: the camera light goes off
+    if (mode === 'guide' || mode === 'ready' || mode === 'done') stopCamera(); // the picture is on screen, not the camera: the camera light goes off
     focusPrimary();
   }
   // The last frame stays on the paused video, so a photo already taken can still be sent after the camera stops.
@@ -351,7 +351,7 @@ function boot() {
     if (a && a !== document.body && !a.disabled && a.offsetParent) return;
     const p = $('run-screen').dataset.phase;
     const typing = matchMedia('(pointer: fine)').matches ? input : null; // a phone keyboard would cover the picture
-    (p === 'guide' ? doneStep : /^(ready|photo|stuck-photo)$/.test(p) ? typing : shutter)?.focus();
+    (p === 'guide' || p === 'done' ? doneStep : /^(ready|photo|stuck-photo)$/.test(p) ? typing : shutter)?.focus();
   }
   // Space or Enter takes the photo on a laptop.
   document.addEventListener('keydown', (e) => {
@@ -421,14 +421,17 @@ function boot() {
 
   function render(view) {
     const step = view.status === 'step';
-    instruction.textContent = step ? view.arrow.label : HEADING[view.status] ?? S.retakeHeading;
-    actions.hidden = !view.canDone;
+    const wrapUp = view.status === 'done' && mode === 'done'; // the last step is done: Finish is the one button
+    instruction.textContent = step ? view.arrow.label : wrapUp ? view.says : HEADING[view.status] ?? S.retakeHeading;
+    actions.hidden = !(view.canDone || wrapUp);
+    doneStep.textContent = wrapUp ? S.finish : S.doneStep;
     stepN.hidden = !step;
     stepN.textContent = `${S.stepN} ${view.step.n}${view.marks.length > 1 ? ` · ${S.pressRings} 1–${view.marks.length}` : ''}`;
     badge.textContent = view.badge;
-    showSays(view.status === 'done' ? S.finishedHint : view.says);
+    showSays(view.status === 'done' ? '' : view.says);
     broken.hidden = step;
-    doneStep.hidden = notSure.hidden = !view.canDone;
+    doneStep.hidden = !(view.canDone || wrapUp);
+    notSure.hidden = !view.canDone;
     label.hidden = !(step && view.arrow.box.length);
     label.textContent = view.arrow.label;
     overlay.width = video.videoWidth || overlay.clientWidth;
@@ -589,9 +592,10 @@ function boot() {
         // Step n replaces step n and drops any after it (a fix after going back starts a new path from there).
         steps = steps.slice(0, reply.step_number - 1);
         at = steps.push(view) - 1;
-      } else [steps, at] = [[], -1];
+      } else if (!(reply.status === 'done' && midGuide)) [steps, at] = [[], -1];
       if (reply.status === 'done' || reply.status === 'stopped') [sessionId, asked] = ['', ''];
       if (view.status === 'step') setMode('guide');
+      else if (reply.status === 'done' && midGuide) setMode('done'); // the last step is done: BoB waits for Finish, it does not leave by itself
       else if (reply.status === 'ready') setMode('ready'); // "what do you need help with?" on BoB's picture + the Ask box
       else {
         setMode('');
@@ -648,19 +652,23 @@ function boot() {
       sureTimer = setTimeout(resetSure, 4000);
       return;
     }
+    restart();
+  });
+  // Back to the camera for a new problem.
+  function restart() {
     resetSure();
     [steps, at, sessionId, asked, helping] = [[], -1, '', '', false];
     setMode('');
     live();
     render({ status: 'stopped', arrow: { box: [], label: '', direction: 'none' }, says: '', step: { n: 0 }, badge: '', diagram: '', marks: [], canDone: false, speak: '' });
     setNav();
-  });
+  }
   function resetSure() {
     clearTimeout(sureTimer);
     sureTimer = 0;
     startOver.textContent = S.startOver;
   }
-  doneStep.addEventListener('click', () => (at < steps.length - 1 ? goTo(at + 1) : call('done')));
+  doneStep.addEventListener('click', () => (mode === 'done' ? restart() : at < steps.length - 1 ? goTo(at + 1) : call('done')));
   // "I'm stuck": a photo of where they are stuck first (camera + shutter), then retake / circle / Speak / Ask.
   notSure.addEventListener('click', () => {
     helping = true;

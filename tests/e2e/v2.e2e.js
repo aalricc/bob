@@ -173,11 +173,14 @@ try {
   await page.screenshot({ path: join(OUT, '03b-not-sure.png'), fullPage: true });
 
   await page.getByTestId('done').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid=done]').hidden);
+  await page.waitForFunction(() => document.querySelector('#run-screen').dataset.phase === 'done'); // BoB waits for Finish; it does not leave by itself
+  assert.equal((await page.getByTestId('done').textContent()).trim(), 'Finish');
   for (let i = 0; i < 50 && run.steps.length < 5; i++) await page.waitForTimeout(20); // the response listener records it async
   assert.equal(run.steps.at(-1).status, 'done');
   assert.ok((await instruction.textContent()).length > 0, 'done message shown');
   await page.screenshot({ path: join(OUT, '04-done.png'), fullPage: true });
+  await page.getByTestId('done').click(); // Finish: back to the camera
+  await page.waitForFunction(() => document.querySelector('#run-screen').dataset.phase === 'camera');
 
   assert.deepEqual(run.steps.map((s) => s.status), ['ready', 'step', 'step', 'step', 'done']);
   const modelRoutes = provider.routes().filter((r) => !['speak', 'draw', 'keys'].includes(r)); // speak = TTS; draw + keys run in the background

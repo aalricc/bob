@@ -15,7 +15,7 @@ export const S = {
   whatNeed: 'Type or say what you need help with.',
   diagramAlt: 'Picture of your device. The buttons to press are circled.',
   again: 'Circle something else and ask, or tell me what is wrong.',
-  finishedHint: 'Point at anything else that is broken.',
+  finish: 'Finish',
   retakeHeading: 'I could not see that clearly. Retake the photo and try again.',
   errorHeading: 'I could not reach BoB. Check your connection, then tap Ask to try again.',
   holdSteady: 'Hold the phone on the device. Looking in a moment…',

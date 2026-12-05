@@ -75,6 +75,7 @@ p, h1, h2 { margin: 0; }
 .chip-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
 .chip-badge { right: 12px; bottom: 12px; color: var(--yellow); }
 .chip-badge:empty { display: none; }
+.cam.busy .chip-badge { display: none; } /* it sat on top of "BoB is looking" on a narrow card */
 .chip-label { left: 12px; right: 60px; top: 12px; display: block; color: var(--text); font-weight: 500; border: 1px solid rgba(255, 255, 255, .25); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round { position: absolute; top: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(19, 19, 20, .86); color: var(--text); cursor: pointer; }
 .round-right { right: 12px; }
@@ -100,8 +101,8 @@ p, h1, h2 { margin: 0; }
 #step-nav, #back-step { display: none; }
 :is([data-phase="guide"], [data-phase="ready"]) #step-nav { display: flex; }
 [data-phase^="stuck"] #back-step { display: block; }
-.screen:not(:is([data-phase="guide"], [data-phase="ready"])) #diagram,
-:is([data-phase="guide"], [data-phase="ready"]).has-picture #cam-card { display: none; }
+.screen:not(:is([data-phase="guide"], [data-phase="ready"], [data-phase="done"])) #diagram,
+:is([data-phase="guide"], [data-phase="ready"], [data-phase="done"]).has-picture #cam-card { display: none; }
 [data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
 [data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
 [data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }
@@ -194,7 +195,9 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 /* The guide flow on one screen. The picture (or the camera) is the hero and takes the height the text and buttons leave.
    ready: picture + Ask box. guide: picture, step, I'm done / I'm stuck, previous / next. stuck: photo, then Speak / Ask. */
 .actions { display: none; }
-[data-phase="guide"] .actions { display: grid; }
+[data-phase="guide"] .actions, [data-phase="done"] .actions { display: grid; }
+[data-phase="done"] .actions { grid-template-columns: 1fr; }
+[data-phase="done"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake, #pen, #turn-label, .divider, #step-nav, #not-sure) { display: none; }
 #run-screen > #diagram { flex: 1 1 0; min-height: 120px; position: relative; }
 #diagram canvas { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); max-width: none; max-height: none; object-fit: contain; }
 #step-nav .btn, #back-step { padding-top: 10px; padding-bottom: 10px; }
