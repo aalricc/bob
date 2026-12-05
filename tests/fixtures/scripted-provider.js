@@ -12,5 +12,7 @@ export function createScripted(script) {
     if (next instanceof Error) throw next;
     return { text: typeof next === 'string' ? next : JSON.stringify(next), citations: [] };
   }
-  return { name: 'fixture', send, calls, routes: () => calls.map((c) => c.route) };
+  // A tiny valid WAV header with no samples, so /api/speak can be tested without a key.
+  const speak = async (text) => (calls.push({ route: 'speak', text }), { audio: Buffer.from('RIFF$\0\0\0WAVEfmt '), mime: 'audio/wav' });
+  return { name: 'fixture', send, speak, calls, routes: () => calls.map((c) => c.route) };
 }

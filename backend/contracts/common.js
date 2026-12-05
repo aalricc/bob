@@ -45,3 +45,6 @@ export function reply(session_id, status, fields = {}, trace = []) {
     trace,
   };
 }
+
+// A device id is model output from a photo: it must pass this before it gets near a file path.
+export const ID_RE = /^[a-z0-9_]{3,60}$/;

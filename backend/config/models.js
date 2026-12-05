@@ -15,11 +15,18 @@ export const ROUTES = {
   'rlm.sub': ['hydrogen', 'low'], // llm_query() sub-calls from the REPL
   verify: ['hydrogen', 'medium'],
   rescue: ['neon', 'high'], // RLM root, stage 7
+  // Speech to text for the mic. A plain call, not Gemini Live: BoB is tap-to-ask (one short question per tap, no stream),
+  // and this takes the browser's audio/webm recording as-is. Low thinking: transcription needs none.
+  listen: ['hydrogen', 'low'],
 };
+
+// Text to speech. gemini-3.8-flash-tts over flash-lite-tts: the instruction is the one thing the user hears with
+// busy hands, so clarity beats the small saving. Kore is a firm, clear voice; style is steered to calm and slow.
+export const VOICE = { ttsModel: 'gemini-3.8-flash-tts', voice: 'Kore', style: 'calm, clear and patient, speaking slowly' };
 
 export const API = {
   url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-  revision: '', // sent as the Api-Revision header when not ''
+  revision: '2026-05-20', // sent as the Api-Revision header; '' sends none (docs/api-notes.md)
   searchTools: ['google_search', 'url_context'],
   // Schema keywords the API refuses are stripped before sending; BoB still checks them itself.
   dropSchemaKeywords: [],
