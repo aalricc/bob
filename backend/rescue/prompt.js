@@ -1,4 +1,4 @@
-import { keyList } from '../diagram/index.js';
+import { faceTask, keyList } from '../diagram/index.js';
 // What the rescue root model sees: the step that failed, what the photo shows instead, and what the person said.
 export const task = (s, { sees, user_text }) => ({
   device: `${s.make} ${s.model}`.trim(),
@@ -9,4 +9,5 @@ export const task = (s, { sees, user_text }) => ({
   person_said: user_text || '(nothing)',
   steps_already_done: s.history.map((h) => h.instruction_text),
   buttons_on_picture: keyList(s.diagram),
+  ...faceTask(s.diagram, s.step?.view),
 });

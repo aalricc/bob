@@ -25,7 +25,8 @@ export function toView(r) {
     judge: { calls: r.trace || [] },
     speak: r.status === 'step' ? [r.message, text].filter(Boolean).join(' ') : message,
     badge: r.source_badge || '',
-    diagram: r.diagram || '', // BoB's picture of the device, once drawn; it stays on screen for the whole guide
+    diagram: r.diagram || '', // BoB's picture of the device, once drawn: the face this step is on (it turns when the next step is on another face)
+    face: r.view || 'front',
     marks: r.status === 'step' ? (r.marks || []) : [],
   };
 }
@@ -162,7 +163,7 @@ function boot() {
   const $ = (id) => document.getElementById(id);
   const video = $('cam'), still = $('still'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
-  const doneStep = $('done-step'), notSure = $('not-sure'), broken = $('quick-broken');
+  const doneStep = $('done-step'), notSure = $('not-sure');
   const prevStep = $('prev-step'), startOver = $('start-over'), backStep = $('back-step');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake'), actions = $('actions');
@@ -186,7 +187,7 @@ function boot() {
   let sureTimer = 0; // Start over asks twice in a guide
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
-    'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
+    'says-label': S.bobSays, 'turn-label': S.yourTurn, 'done-step': S.doneStep, 'not-sure': S.notSure,
     'prev-step': S.prevStep, 'start-over': S.startOver, 'back-step': S.backStep,
     mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge,
     'pen-text': S.penShort, 'retake-text': S.retakeShort, 'flip-text': S.flipShort, 'cancel-text': S.cancelShort };
@@ -378,7 +379,7 @@ function boot() {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
-    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake, prevStep, startOver, backStep]) b.disabled = on;
+    for (const b of [send, mic, doneStep, notSure, pen, flip, shutter, retake, prevStep, startOver, backStep]) b.disabled = on;
     shutter.disabled = on || !video.videoWidth; // no stream, no shutter
     clearInterval(tick);
     if (!on) {
@@ -426,10 +427,9 @@ function boot() {
     actions.hidden = !(view.canDone || wrapUp);
     doneStep.textContent = wrapUp ? S.finish : S.doneStep;
     stepN.hidden = !step;
-    stepN.textContent = `${S.stepN} ${view.step.n}${view.marks.length > 1 ? ` · ${S.pressRings} 1–${view.marks.length}` : ''}`;
+    stepN.textContent = `${S.stepN} ${view.step.n}${view.face && view.face !== 'front' ? ` · ${S.faces[view.face] ?? view.face}` : ''}${view.marks.length > 1 ? ` · ${S.pressRings} 1–${view.marks.length}` : ''}`;
     badge.textContent = view.badge;
     showSays(view.status === 'done' ? '' : view.says);
-    broken.hidden = step;
     doneStep.hidden = !(view.canDone || wrapUp);
     notSure.hidden = !view.canDone;
     label.hidden = !(step && view.arrow.box.length);
@@ -457,7 +457,9 @@ function boot() {
     const has = (on) => { hasPicture = on; box.hidden = !on; $('run-screen').classList.toggle('has-picture', on); };
     if (!url) return void has(false);
     try {
+      let turned = false;
       if (picture.dataset.url !== url) {
+        turned = !!picture.dataset.url && !box.hidden; // another face of the device: the picture turns
         picture.src = url;
         await picture.decode();
         picture.dataset.url = url;
@@ -469,6 +471,11 @@ function boot() {
       const ctx = c.getContext('2d');
       ctx.drawImage(picture, sx, sy, sw, sh, 0, 0, sw, sh);
       has(true);
+      if (turned) {
+        box.classList.remove('turn');
+        void box.offsetWidth; // restart the animation
+        box.classList.add('turn');
+      }
       // the boxes are 0–1000 of the whole picture: move them into the cropped one
       const inCrop = marks.map(([y0, x0, y1, x1]) => [y0, x0, y1, x1].map((v, i) => ((i % 2 ? (v / 1000) * picture.naturalWidth - sx : (v / 1000) * picture.naturalHeight - sy) / (i % 2 ? sw : sh)) * 1000));
       drawMarks(ctx, inCrop, c.width, c.height, Math.min(c.clientWidth / c.width, c.clientHeight / c.height) || 1); // sized in screen pixels once it is on screen
@@ -633,7 +640,6 @@ function boot() {
     if (helping) return void (t ? call('help', t) : setStuckPrompt(S.tellMe));
     call('ask', t);
   });
-  broken.addEventListener('click', () => call('ask', S.broken));
   // Previous / Next: steps already given, no model call. I'm done on an earlier step just moves forward.
   function goTo(i) {
     at = i;

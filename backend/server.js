@@ -67,7 +67,7 @@ export function createServer({ provider, guidesDir = 'guides_cache', voiceId = p
       if (req.method !== 'GET') return json(404, { error: 'not found' });
       const pic = url.pathname.match(/^\/api\/diagram\/([a-z0-9_]{3,60})\.jpg$/); // the id pattern is ID_RE
       if (pic) {
-        const file = await readImage(guidesDir, pic[1]);
+        const file = await readImage(guidesDir, pic[1], url.searchParams.get('v') ?? 'front');
         if (!file) return json(404, { error: 'not found' });
         res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-cache' });
         return res.end(file);

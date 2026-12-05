@@ -14,6 +14,9 @@ export const BOX_OR_NONE = arr(int(0, 1000), 4);
 export const ARROWS = ['top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right', 'none'];
 export const BADGES = ['Official Manual', 'Video Guide', 'Web Guide', 'Reading your device'];
 
+// The faces of a device that can be drawn. Front always; the others only where the device has controls on them.
+export const VIEWS = ['front', 'back', 'top', 'bottom', 'left', 'right'];
+
 // Stage 5 output, plus what the next photo should show (used by stage 6).
 const STEP_FIELDS = {
   step_number: int(1, 99),
@@ -26,11 +29,13 @@ const STEP_FIELDS = {
   finished: bool(),
   // Button ids from BoB's picture of the device, in press order; they are circled and numbered there.
   keys: arr(str(24), 6),
+  // The face of the device this step's controls are on: front unless the step needs another face (then BoB draws it).
+  view: oneOf(VIEWS),
 };
-const OPTIONAL = ['finished', 'keys'];
+const OPTIONAL = ['finished', 'keys', 'view'];
 export const STEP = obj(STEP_FIELDS, Object.keys(STEP_FIELDS).filter((k) => !OPTIONAL.includes(k)));
 // When BoB has a picture of the device, every step must say which of its buttons to circle ([] if none).
-export const STEP_KEYS = obj(STEP_FIELDS, [...STEP.required, 'keys']);
+export const STEP_KEYS = obj(STEP_FIELDS, [...STEP.required, 'keys', 'view']);
 
 export const bobBody = obj(
   // ask: a new goal. done: the person says the step is done (no photo check). help: "I'm not sure", with what is wrong.
@@ -54,7 +59,8 @@ export function reply(session_id, status, fields = {}, trace = []) {
     arrow_direction: fields.arrow_direction ?? 'none',
     source_badge: fields.source_badge ?? '',
     message: fields.message ?? '',
-    diagram: fields.diagram ?? '', // the URL of BoB's picture of the device, once it is drawn
+    diagram: fields.diagram ?? '', // the URL of BoB's picture of the device, once it is drawn (the face this step is on)
+    view: fields.view ?? 'front', // which face of the device that picture shows
     marks: fields.marks ?? [], // boxes on that picture to circle, in press order (numbered when more than one)
     trace,
   };

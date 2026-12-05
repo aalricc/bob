@@ -17,7 +17,7 @@ RLM.ahead = 0; // these tests script the REPL loop one step at a time; the one-c
 const IMG = 'AAAA';
 const SPOT = { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', look: 'black body, blue 2nd key, no edition text', identified: true };
 const GUIDE = 'MODES\nPress 2nd then MODE to quit.\nTROUBLESHOOTING\nIf the screen is blank, press ON.';
-const step = (n, text = `Press key ${n}.`) => ({ step_number: n, instruction_text: text, target_box: [100, 100, 200, 200], arrow_direction: 'top-left', source_badge: 'Web Guide', expected_result: `Screen ${n}` });
+const step = (n, text = `Press key ${n}.`) => ({ step_number: n, instruction_text: text, target_box: [100, 100, 200, 200], arrow_direction: 'top-left', source_badge: 'Web Guide', expected_result: `Screen ${n}`, view: 'front' });
 const final = (n, text) => ({ code: '', step: step(n, text) });
 
 async function setup(script) {
@@ -229,6 +229,68 @@ test('the next steps are written while step 1 is on screen, so "I\'m done" makes
   } finally {
     RLM.ahead = 0;
   }
+});
+
+test('only the front is drawn up front; a step that needs the back draws it then, from our own front picture, and rings the button on it', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const provider = createScripted({
+    spot: SPOT,
+    fetch: { found: true, source_url: 'u', guide_text: GUIDE },
+    faces: { views: ['front', 'back'] },
+    keys: [{ keys: [{ id: 'status_light', label: 'Status light', box: [100, 100, 150, 200] }] }, { keys: [{ id: 'setup', label: 'Setup button', box: [400, 450, 450, 550] }] }],
+    pick: { keys: ['back_setup'] },
+    draw: (req) => Buffer.from(req.image ? 'back-jpeg' : 'front-jpeg').toString('base64'),
+    slice: { code: '', step: { ...step(1, 'Turn the case over, then press and hold the setup button.'), view: 'back', keys: [] } },
+  });
+  const { callModel } = createProxy({ provider });
+  const { handle, drawing } = createSessions({ callModel, guidesDir, draw: provider.draw });
+  const ready = await handle({ action: 'ask', image: IMG });
+  await drawing.get('ti_84_plus_ce');
+  assert.equal(provider.calls.filter((c) => c.route === 'draw').length, 1, 'only the front so far');
+  assert.deepEqual(JSON.parse(await readFile(join(guidesDir, 'ti_84_plus_ce.keys.json'), 'utf8')), { keys: [{ id: 'status_light', label: 'Status light', box: [100, 100, 150, 200], view: 'front' }], views: ['front'], faces: ['back'] });
+  const r = await handle({ action: 'ask', image: IMG, user_text: 'reset it', session_id: ready.session_id });
+  assert.match(JSON.stringify(provider.calls.findLast((c) => c.route === 'slice').parts), /faces_not_drawn_yet[^]*back/);
+  const draws = provider.calls.filter((c) => c.route === 'draw');
+  assert.equal(draws.length, 2);
+  assert.equal(draws[1].image, Buffer.from('front-jpeg').toString('base64'));
+  assert.match(draws[1].prompt, /back/);
+  assert.equal(await readFile(join(guidesDir, 'ti_84_plus_ce.back.diagram.jpg'), 'utf8'), 'back-jpeg');
+  assert.equal(r.view, 'back');
+  assert.equal(r.diagram, '/api/diagram/ti_84_plus_ce.jpg?v=back');
+  assert.deepEqual(r.marks, [[400, 450, 450, 550]]);
+  assert.deepEqual(JSON.parse(await readFile(join(guidesDir, 'ti_84_plus_ce.keys.json'), 'utf8')).views, ['front', 'back']);
+  assert.match(JSON.stringify(provider.calls.findLast((c) => c.route === 'pick').parts), /Setup button/);
+});
+
+test('a step on a face that cannot be drawn is shown on the front picture instead', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const provider = createScripted({
+    spot: SPOT,
+    fetch: { found: true, source_url: 'u', guide_text: GUIDE },
+    faces: { views: ['front', 'back'] },
+    keys: { keys: [{ id: 'second', label: '2nd', box: [500, 50, 540, 200] }] },
+    draw: (req) => (req.image ? Promise.reject(new Error('down')) : Buffer.from('front-jpeg').toString('base64')),
+    slice: { code: '', step: { ...step(1, 'Turn the case over.'), view: 'back', keys: [] } },
+  });
+  const { callModel } = createProxy({ provider });
+  const { handle, drawing } = createSessions({ callModel, guidesDir, draw: provider.draw });
+  const ready = await handle({ action: 'ask', image: IMG });
+  await drawing.get('ti_84_plus_ce');
+  const r = await handle({ action: 'ask', image: IMG, user_text: 'reset it', session_id: ready.session_id });
+  assert.equal(r.status, 'step');
+  assert.equal(r.view, 'front');
+  assert.equal(r.diagram, '/api/diagram/ti_84_plus_ce.jpg');
+});
+
+test('if the faces list or a back drawing fails, the front picture still works', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const provider = createScripted({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, faces: new Error('down'), keys: { keys: [{ id: 'second', label: '2nd', box: [500, 50, 540, 200] }] }, draw: Buffer.from('jpeg').toString('base64'), slice: final(1) });
+  const { callModel } = createProxy({ provider });
+  const { handle, drawing } = createSessions({ callModel, guidesDir, draw: provider.draw });
+  await handle({ action: 'ask', image: IMG });
+  await drawing.get('ti_84_plus_ce');
+  assert.equal(await readFile(join(guidesDir, 'ti_84_plus_ce.diagram.jpg'), 'utf8'), 'jpeg');
+  assert.deepEqual(JSON.parse(await readFile(join(guidesDir, 'ti_84_plus_ce.keys.json'), 'utf8')).views, ['front']);
 });
 
 test('an Ask with no words names the device, starts the guide search, and gives no step', async () => {

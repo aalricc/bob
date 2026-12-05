@@ -20,6 +20,8 @@ export const ROUTES = {
   listen: ['hydrogen', 'low'],
   // Finds every button on BoB's drawn picture of the device (backend/diagram), so a step can circle it there.
   keys: ['hydrogen', 'medium'],
+  pick: ['hydrogen', 'low'], // which of a face's buttons a step presses, once that face is drawn
+  faces: ['hydrogen', 'low'], // which faces of a device have controls, so the picture can turn (backend/diagram)
 };
 
 // The guide picture: once a device is named, Nano Banana draws a clean front view of that model from the photo

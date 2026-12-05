@@ -28,6 +28,32 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   const drawFails = new Map(); // device_id → { tries, why }: a failed picture is tried again on the next tap, up to MAX_DRAWS
   const MAX_DRAWS = 3;
 
+  // The face of the device a step's buttons are on: the picture for that face, with the rings on it.
+  function picture(s, keys, wanted) {
+    const { view, marks } = diagramStage.pictureFor(s.diagram, keys, wanted);
+    return { marks, view, diagram: s.diagram ? `/api/diagram/${s.device_id}.jpg${view === 'front' ? '' : `?v=${view}`}` : '' };
+  }
+
+  // A step that needs another face of the device (the back, say): that face is drawn now if it never was, and the step's buttons
+  // are picked on it. If it cannot be drawn the step stays as written, on the front picture. Changes out.step in place.
+  async function withFace(s, out, ctx) {
+    const step = out.step;
+    const view = step.view ?? 'front';
+    if (view === 'front' || !s.diagram) return out;
+    try {
+      if (!s.diagram.views.includes(view)) {
+        if (!draw || !s.diagram.faces.includes(view)) throw new Error(`the ${view} is not a face with controls`);
+        s.diagram = await diagramStage.addFace(s, view, { draw, callModel: ctx.callModel, guidesDir: ctx.guidesDir });
+      }
+      if (!(step.keys ?? []).some((id) => s.diagram.keys.find((k) => k.id === id)?.view === view)) step.keys = await diagramStage.pickKeys(s.diagram, view, step.instruction_text, ctx.callModel);
+    } catch (e) {
+      log('diagram', 5, `${s.device_id}: no picture of the ${view} for this step (${e.code ?? e.message}); showing the front`);
+      step.view = 'front';
+      step.keys = [];
+    }
+    return out;
+  }
+
   // The audio for a line is made in the background too, so it is ready when the phone asks for it.
   const warm = (text) => text && speak?.(text).catch(() => {});
 
@@ -38,17 +64,17 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       s.ahead = [];
       s.aheadEnd = Promise.resolve({ history: s.history, cur: s.step });
     }
-    const bg = { callModel }; // no per-tap trace: the tap that started this has long gone
+    const bg = { callModel, guidesDir }; // no per-tap trace: the tap that started this has long gone
     const chain = s.ahead;
     while (chain.length < RLM.ahead) {
       const next = s.aheadEnd.then(async ({ history, cur }) => {
         if (cur.finished) throw new Error('already finished');
         if (s.ahead !== chain) throw new Error('replaced');
         const session = { ...s, history: [...history, cur] };
-        const out = await sliceStage.run({ session, image: s.image, screen_state: 'unknown: the photo was taken before the steps already done; assume they were done as told' }, bg);
+        const out = await withFace(s, await sliceStage.run({ session, image: s.image, screen_state: 'unknown: the photo was taken before the steps already done; assume they were done as told' }, bg), bg);
         warm(out.step.instruction_text);
-        const { step_number: number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys = [], finished } = out.step;
-        return { out, history: session.history, cur: { number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys, finished } };
+        const { step_number: number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys = [], view = 'front', finished } = out.step;
+        return { out, history: session.history, cur: { number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys, view, finished } };
       });
       next.catch(() => {}); // nobody may be waiting; a failure only means the tap writes the step itself
       s.aheadEnd = next;
@@ -142,12 +168,13 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
         return send('stopped', { message: ruled.message });
       }
       const keys = step.keys ?? [];
-      s.step = { number: step.step_number, instruction_text: step.instruction_text, target_box: step.target_box, arrow_direction: step.arrow_direction, expected_result: step.expected_result, source_badge: step.source_badge, keys };
+      const view = step.view ?? 'front';
+      s.step = { number: step.step_number, instruction_text: step.instruction_text, target_box: step.target_box, arrow_direction: step.arrow_direction, expected_result: step.expected_result, source_badge: step.source_badge, keys, view };
       aheadFrom(s, !fromAhead);
-      return send('step', { ...step, message: extra, marks: diagramStage.marksFor(s.diagram, keys) });
+      return send('step', { ...step, message: extra, ...picture(s, keys, view) });
     };
     const rescue = async (sees) => {
-      const out = await rescueStage.run({ session: s, image, sees, user_text }, ctx);
+      const out = await withFace(s, await rescueStage.run({ session: s, image, sees, user_text }, ctx), ctx);
       s.fails = 0;
       return showStep(out);
     };
@@ -175,7 +202,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       }
       // No new photo came with "I'm done": the one BoB has is from before the steps already done.
       const screen_state = body.image ? '' : 'unknown: the photo was taken before the steps already done; assume they were done as told';
-      return showStep(await sliceStage.run({ session: s, image, screen_state }, ctx));
+      return showStep(await withFace(s, await sliceStage.run({ session: s, image, screen_state }, ctx), ctx));
     }
 
     if (action === 'check_in' && s.step) {
@@ -189,16 +216,16 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       if (v.worked) {
         s.history.push(s.step);
         s.fails = 0;
-        return showStep(await sliceStage.run({ session: s, image, screen_state: v.sees }, ctx));
+        return showStep(await withFace(s, await sliceStage.run({ session: s, image, screen_state: v.sees }, ctx), ctx));
       }
       if (++s.fails >= 2) return rescue(v.sees);
-      const { number: step_number, instruction_text, arrow_direction, source_badge, keys } = s.step;
-      return send('step', { step_number, instruction_text, arrow_direction, source_badge, target_box: v.target_box, marks: diagramStage.marksFor(s.diagram, keys), message: 'Not quite, try once more.' });
+      const { number: step_number, instruction_text, arrow_direction, source_badge, keys, view } = s.step;
+      return send('step', { step_number, instruction_text, arrow_direction, source_badge, target_box: v.target_box, ...picture(s, keys, view), message: 'Not quite, try once more.' });
     }
 
     // Ask (or done / help / check-in with no step yet): start the goal over at step 1.
     Object.assign(s, { goal: user_text, history: [], fails: 0, done: false, step: null });
-    return showStep(await sliceStage.run({ session: s, image, screen_state: s.screen_state }, ctx));
+    return showStep(await withFace(s, await sliceStage.run({ session: s, image, screen_state: s.screen_state }, ctx), ctx));
   }
 
   // Stage 3 for an unseen device. The search keeps going after this reply if it is slow, and saves the guide for the next

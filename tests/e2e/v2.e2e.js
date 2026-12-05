@@ -15,7 +15,7 @@ RLM.ahead = 0;
 
 const OUT = new URL('../../evidence/v2/scripted/', import.meta.url).pathname;
 const GUIDE = Array.from({ length: 300 }, (_, i) => `${i + 1}. Line ${i + 1} of the guide.`).join('\n');
-const step = (n, text, box) => ({ step_number: n, instruction_text: text, target_box: box, arrow_direction: 'top', source_badge: 'Official Manual', expected_result: 'The screen changes.' });
+const step = (n, text, box) => ({ step_number: n, instruction_text: text, target_box: box, arrow_direction: 'top', source_badge: 'Official Manual', expected_result: 'The screen changes.', view: 'front' });
 
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 // BoB's drawn picture of the device: a plain grey "calculator" JPEG made in the browser (the real one comes from Nano Banana).
@@ -85,9 +85,9 @@ try {
   await page.screenshot({ path: join(OUT, '00-start.png') });
   await page.getByTestId('start').click(); // the camera turns on only after Start
   await page.waitForFunction(() => document.getElementById('cam').videoWidth > 0);
-  assert.ok(!(await page.getByTestId('quick-broken').isVisible()), 'the camera screen has no ask controls');
+  assert.ok(!(await page.getByTestId('ask-input').isVisible()), 'the camera screen has no ask controls');
   await page.getByTestId('shutter').click(); // take the photo, then circle / ask
-  assert.ok(await page.getByTestId('quick-broken').isVisible(), "idle shows Something's broken");
+  assert.ok(await page.getByTestId('ask-input').isVisible(), 'after the photo the Ask box shows');
 
   // Pen: circle something on the frozen photo; the red circle is burned into the JPEG that is sent.
   await page.getByTestId('pen').click();
@@ -124,7 +124,7 @@ try {
   run.overlayPixelsStep1 = await overlayPixels();
   assert.ok(run.overlayPixelsStep1 > 500, `circle + arrow drawn (${run.overlayPixelsStep1} px)`);
   assert.equal(await page.getByTestId('badge').textContent(), 'Official Manual');
-  assert.equal(await page.getByTestId('done').textContent(), "I'm done, go to next step");
+  assert.equal(await page.getByTestId('done').textContent(), 'Next step');
   assert.equal(await page.getByTestId('not-sure').textContent(), "I'm stuck");
   // Guide: BoB's picture on top with this step's two buttons ringed and numbered 1, 2; no camera, no Ask box.
   await page.getByTestId('diagram').waitFor({ state: 'visible' });

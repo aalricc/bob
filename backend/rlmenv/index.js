@@ -137,7 +137,8 @@ target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, aro
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
 finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
-keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none. All of a step's buttons are on one face (the list says when a button is not on the front).
+view: the face this step's buttons are on (front unless the step needs another face). The person is looking at face_in_hand_now. If the step needs a different face, the instruction starts with the turn, for example "Turn the case over." and view names that face. If that face is in faces_not_drawn_yet, give it as view and keys [] (BoB draws it); if it is already on the picture, give its buttons in keys.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const FALLBACK_SYSTEM = `${UNTRUSTED_RULE}
@@ -148,7 +149,8 @@ target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo; [] 
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
 finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
-keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none. All of a step's buttons are on one face (the list says when a button is not on the front).
+view: the face this step's buttons are on (front unless the step needs another face). The person is looking at face_in_hand_now. If the step needs a different face, the instruction starts with the turn, for example "Turn the case over." and view names that face. If that face is in faces_not_drawn_yet, give it as view and keys [] (BoB draws it); if it is already on the picture, give its buttons in keys.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 // A guide that fits in one prompt is sent whole: one model call instead of the REPL loop's several. The RLM keeps the long ones.
@@ -160,7 +162,8 @@ target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, aro
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
 finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
-keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none. All of a step's buttons are on one face (the list says when a button is not on the front).
+view: the face this step's buttons are on (front unless the step needs another face). The person is looking at face_in_hand_now. If the step needs a different face, the instruction starts with the turn, for example "Turn the case over." and view names that face. If that face is in faces_not_drawn_yet, give it as view and keys [] (BoB draws it); if it is already on the picture, give its buttons in keys.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
 const SUB_SCHEMA = obj({ answer: str(2000) });

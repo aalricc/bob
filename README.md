@@ -22,7 +22,7 @@ Once the device is named, Gemini's image model (Nano Banana) draws a clean front
 | 3. Fetch & Save Guide | Once per device, in order: official manual → YouTube walkthrough → web/forum → `VISUAL_FALLBACK_ONLY`. Saved to `guides_cache/`. | `gemini-4-neon` + Google Search + URL context / low |
 | 4. Slice Guide (MIT RLM) | The guide sits in a Python REPL, never in the prompt. The model writes code to read only the 25–40 lines it needs. | `gemini-4-hydrogen` / medium (sub-calls low) |
 | 5. Point, Show & Speak | The same session returns the step: text, `target_box`, arrow direction, source badge. | `gemini-4-hydrogen` / medium |
-| 6. I'm done / I'm stuck | You do the step on the picture and tap **I'm done** → next step or done. **I'm stuck, I need help** brings back the camera and the mic: say or type the problem → stage 7. | `gemini-4-hydrogen` / medium |
+| 6. Next step / I'm stuck | You do the step on the picture and tap **Next step** → next step or done. **I'm stuck, I need help** brings back the camera and the mic: say or type the problem → stage 7. | `gemini-4-hydrogen` / medium |
 | 7. Smart Rescue | Reads what went wrong plus wider guide slices, and injects a corrective step. | `gemini-4-neon` + RLM / high |
 
 - Nothing runs in the background, and nothing polls.
@@ -136,7 +136,7 @@ A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator
    - **Check the cache.** `sh scripts/redeploy.sh` prints `cache: {...}` with the cached manuals and pictures. It must say `"dir":"/mnt/guides"` (the bucket); otherwise it prints the one command that fixes it. Cached devices cost no manual search and no drawing.
    - **Check the picture.** The first ask draws the TI-84 (up to a minute; step 1 waits for it). From then on it is the guide on top of every step. If it looks wrong, delete `ti_84_plus_ce.diagram.jpg` and `ti_84_plus_ce.keys.json` from the bucket and tap Ask again; it is redrawn. If it fails, Console shows a `diagram failed` row with the reason (model id, time limit, rate limit), and the next tap tries again, up to 3 times; after that, redeploy.
    - **Pin the voice (once).** Get the id of the voice you like: `gcloud storage cat gs://$BUCKET/_voice.json`, or the Cloud Run log line `voice in use: voice_…`. Run `gcloud run services update bob --region asia-southeast1 --update-env-vars BOB_VOICE_ID=voice_…` so the same voice is used on every start, even if the bucket file is lost.
-5. Task 1, typed: tap Ask with no words → "This is the TI-84 Plus CE. What do you need help with?" → type "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the numbered circles on the picture → **I'm done** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
+5. Task 1, typed: tap Ask with no words → "This is the TI-84 Plus CE. What do you need help with?" → type "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the numbered circles on the picture → **Next step** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
 6. Task 2, spoken: tap **Speak**, say "How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?", tap again to stop. Midway, tap **I'm stuck, I need help**, show the calculator and say what went wrong.
 7. Open **Console** to show the trace: every stage, model, thinking level and timing, and how few guide characters each RLM slice read.
 
@@ -154,7 +154,7 @@ Judges open the deployed Cloud Run URL with whatever device they have.
    - Fill the camera with the device and its labels.
    - Show the model label if BoB asks.
    - Use the pen to circle the part you mean.
-   - Tap **I'm done** after each step, or **I'm stuck, I need help** and say what is wrong.
+   - Tap **Next step** after each step, or **I'm stuck, I need help** and say what is wrong.
 4. BoB refuses mains wiring, opening the case, and password or account resets, and says to ask a technician.
 
 ## Known unproven

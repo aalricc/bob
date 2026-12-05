@@ -88,7 +88,7 @@ p, h1, h2 { margin: 0; }
 .shutter:active span { transform: scale(.9); }
 .shutter:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .shutter:disabled { opacity: .5; }
-[data-phase="camera"] :is(#pen, #retake, #turn-label, #quick-broken, #ask, .actions, .divider, .chip-badge) { display: none; }
+[data-phase="camera"] :is(#pen, #retake, #turn-label, #ask, .actions, .divider, .chip-badge) { display: none; }
 #what-label, #turn-label, #answer-label { display: none; } /* the heading says it once; the chip on the photo hid the keys */
 .round.labelled { width: auto; border-radius: 999px; min-width: 100px; justify-content: flex-start; padding: 0 14px 0 11px; gap: 6px; display: flex; align-items: center; font-size: 14px; font-weight: 600; border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 0 8px; background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
@@ -103,9 +103,9 @@ p, h1, h2 { margin: 0; }
 [data-phase^="stuck"] #back-step { display: block; }
 .screen:not(:is([data-phase="guide"], [data-phase="ready"], [data-phase="done"])) #diagram,
 :is([data-phase="guide"], [data-phase="ready"], [data-phase="done"]).has-picture #cam-card { display: none; }
-[data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
-[data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
-[data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }
+[data-phase="ready"] :is(#shutter, #flip-camera) { display: none; }
+[data-phase="guide"] :is(#ask, #shutter, #flip-camera, #retake) { display: none; }
+[data-phase^="stuck"] :is(#done-step, #not-sure) { display: none; }
 [data-phase="stuck-camera"] :is(#ask, #pen, #retake, .chip-badge) { display: none; }
 [data-phase="stuck-photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
@@ -197,7 +197,7 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .actions { display: none; }
 [data-phase="guide"] .actions, [data-phase="done"] .actions { display: grid; }
 [data-phase="done"] .actions { grid-template-columns: 1fr; }
-[data-phase="done"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake, #pen, #turn-label, .divider, #step-nav, #not-sure) { display: none; }
+[data-phase="done"] :is(#ask, #shutter, #flip-camera, #retake, #pen, #turn-label, .divider, #step-nav, #not-sure) { display: none; }
 #run-screen > #diagram { flex: 1 1 0; min-height: 120px; position: relative; }
 #diagram canvas { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); max-width: none; max-height: none; object-fit: contain; }
 #step-nav .btn, #back-step { padding-top: 10px; padding-bottom: 10px; }
@@ -249,3 +249,7 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .listening #mic::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 2px; background: currentColor; }
 /* Flip sits in the top-right slot when Circle is not shown (the camera phases); it only drops below Circle otherwise. */
 [data-phase$="camera"] #flip-camera { top: 12px; }
+/* Another face of the device: the picture turns over. */
+.diagram.turn canvas { animation: turn .4s ease-out; }
+@keyframes turn { from { transform: perspective(900px) rotateY(85deg); opacity: .15; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .diagram.turn canvas { animation: none; } }
