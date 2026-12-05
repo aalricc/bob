@@ -1,9 +1,7 @@
 import { S } from './strings.js';
-import { createLive, createPlayer, openMic } from './live/live.js';
 
 const MAX_SIDE = 1024;
 const MAX_IMAGE = 390000; // /api/bob refuses an image over 400,000 base64 characters
-const SETTLE_MS = 800;
 const YELLOW = '#f5c518';
 const INK = '#ff3b4a';
 
@@ -146,8 +144,6 @@ export function grabFrame(video, marks, maxSide = MAX_SIDE) {
   }, maxSide);
 }
 
-// Live sends at most this much of what the person said; /api/bob takes user_text up to 300.
-export const clip = (text, max = 280) => String(text ?? '').trim().slice(0, max);
 
 // --- app ---
 
@@ -169,11 +165,12 @@ function boot() {
   let inking = false;
   let multiCam = false;
   let asked = '';
-  let helping = false; // after "I'm not sure": the next words are the problem, sent as action help
+  let helping = false; // after "I'm stuck": the next words are the problem, sent as action help
+  // '' = the friend's camera / photo phases (ask). 'guide' = BoB's picture + the step + I'm done / I'm stuck.
+  // 'stuck' = the camera and the Speak / Ask box come back, and BoB listens for the problem.
+  let mode = '';
   let lastCalls = [];
-  const liveRows = []; // judge rows from Live events; they stay across replies
-  let talk = null; // the Gemini Live session while Speak is on
-  let talkPlayer = null;
+  let hasPicture = false;
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
     'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
@@ -195,7 +192,6 @@ function boot() {
     soundToggle.setAttribute('aria-label', on ? S.soundOn : S.soundOff);
     soundToggle.title = on ? S.soundOn : S.soundOff;
     soundToggle.setAttribute('aria-pressed', String(on));
-    talkPlayer?.mute(!on); // Live keeps listening; only its voice is muted
     if (!on) {
       player.pause();
       if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -291,7 +287,7 @@ function boot() {
 
   const clearInk = () => ink.getContext('2d').clearRect(0, 0, ink.width, ink.height);
   const clearOverlay = () => overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
-  // The photo that was sent stays on screen under the arrow, even while Live keeps the camera running underneath.
+  // The photo that was sent stays on screen under the arrow.
   function freeze() {
     still.width = video.videoWidth;
     still.height = video.videoHeight;
@@ -300,8 +296,13 @@ function boot() {
     setPhase();
   }
   // Camera phase until a photo is taken; then photo phase (retake / circle / ask) until the camera goes live again.
+  // During a guide the phase is 'guide' or 'stuck' instead.
   function setPhase() {
-    $('run-screen').dataset.phase = still.hidden ? 'camera' : 'photo';
+    $('run-screen').dataset.phase = mode || (still.hidden ? 'camera' : 'photo');
+  }
+  function setMode(m) {
+    mode = m;
+    setPhase();
   }
   function live() {
     clearOverlay();
@@ -319,7 +320,8 @@ function boot() {
     $('looking').hidden = !on;
     for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake]) b.disabled = on;
     if (on) {
-      instruction.textContent = S.looking;
+      instruction.textContent = mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
+      $('looking-text').textContent = mode || hasPicture ? S.lookingChip : S.drawingChip;
       stepN.hidden = true;
     }
   }
@@ -346,14 +348,16 @@ function boot() {
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
     showDiagram(view.diagram, view.marks);
-    if (view.speak && !talk?.on) speak(view.speak); // during a Live chat, Live says it in the person's language
+    if (view.speak) speak(view.speak); // said once; BoB then waits for a tap
     if (view.status === 'ready') input.focus(); // BoB just asked "what do you need help with?"
   }
 
-  // BoB's picture of the device under the instruction, with this step's buttons circled. Hidden until it is drawn.
+  // BoB's picture of the device on top during the guide, with this step's buttons circled. Hidden until it is drawn;
+  // without it the guide shows the photo with the arrow instead.
   async function showDiagram(url, marks) {
     const box = $('diagram'), c = $('diagram-canvas');
-    if (!url) return void (box.hidden = true);
+    const has = (on) => { hasPicture = on; box.hidden = !on; $('run-screen').classList.toggle('has-picture', on); };
+    if (!url) return void has(false);
     try {
       if (picture.dataset.url !== url) {
         picture.src = url;
@@ -366,15 +370,15 @@ function boot() {
       ctx.drawImage(picture, 0, 0);
       drawMarks(ctx, marks, c.width, c.height);
       c.setAttribute('aria-label', S.diagramAlt);
-      box.hidden = false;
+      has(true);
     } catch {
-      box.hidden = true; // no picture: the arrow on the photo still shows the step
+      has(false);
     }
   }
 
   function renderJudge(view) {
     lastCalls = view.judge.calls;
-    const rows = [...lastCalls, ...liveRows].map((c) => {
+    const rows = lastCalls.map((c) => {
       const tr = document.createElement('tr');
       for (const v of [c.stage, c.route, `${c.model || ''}/${c.level || ''}`, c.status, c.ms, c.note]) {
         tr.append(Object.assign(document.createElement('td'), { textContent: v ?? '' }));
@@ -411,20 +415,18 @@ function boot() {
   }
 
   // --- the one request ---
-  // Returns the /api/bob reply, so Live's tools can answer with it. keepCamera: Live keeps the camera running.
-  async function call(action, userText, { keepCamera = false } = {}) {
-    if (busy) return { status: 'busy', message: 'Still working on the last request.' };
+  async function call(action, userText) {
+    if (busy) return;
     if (action === 'ask' || action === 'help') asked = userText || '';
     if (action !== 'help') helping = false;
     setBusy(true);
     try {
-      if (action === 'check_in' || action === 'done') {
-        await live();
-        await new Promise((r) => setTimeout(r, SETTLE_MS));
+      // "I'm done" sends no photo: they are looking at BoB's picture, not pointing the camera. BoB reuses the last one.
+      const image = action === 'done' ? '' : grabFrame(video, inking ? ink : null);
+      if (image) {
+        freeze();
+        video.pause();
       }
-      const image = grabFrame(video, inking ? ink : null);
-      freeze();
-      video.pause();
       if (inking) setInking(false); // the circle stays on screen until the camera goes live again
       const body = { action };
       if (image) body.image = image;
@@ -443,16 +445,18 @@ function boot() {
       render(view);
       renderJudge(view);
       if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
-      // ready ("what do you need help with?") keeps the photo, so the Ask box stays on screen for the answer.
-      if (reply.status !== 'step' && reply.status !== 'ready') live();
-      else if (keepCamera) video.play().catch(() => {}); // the arrow stays on until the next reply
-      return reply;
+      // step → the guide. ready ("what do you need help with?") keeps the photo and the Ask box for the answer.
+      if (reply.status === 'step') setMode('guide');
+      else if (reply.status !== 'ready') {
+        setMode('');
+        live();
+      }
     } catch {
       setBusy(false);
-      instruction.textContent = S.again;
       showSays(S.error);
+      if (mode) return setMode('guide'); // the step is still on screen: I'm done / I'm stuck can be tapped again
+      instruction.textContent = S.again;
       live();
-      return { status: 'error', message: S.error };
     }
   }
 
@@ -460,26 +464,29 @@ function boot() {
     e.preventDefault();
     const t = input.value.trim();
     input.value = '';
-    // After "I'm not sure", what they type or say is the problem, not a new question.
-    if (helping && t) {
-      helping = false;
-      return void call('help', t);
+    if (recorder) {
+      dropRecording = true; // they typed instead: the open recording is thrown away, not sent as a second answer
+      recorder.stop();
     }
+    // After "I'm stuck", what they type or say is the problem, not a new question.
+    if (helping) return void (t ? call('help', t) : showSays(S.tellMe));
     call('ask', t);
   });
   broken.addEventListener('click', () => call('ask', S.broken));
   doneStep.addEventListener('click', () => call('done'));
-  // "I'm not sure": BoB listens for what is wrong (Live if it is on or can start, else the text box and mic).
+  // "I'm stuck, I need help": the camera and the Speak / Ask box come back, and BoB starts listening for the problem.
   notSure.addEventListener('click', () => {
     helping = true;
+    setMode('stuck');
+    live();
     showSays(S.tellMe);
-    input.focus();
-    if (!talk?.on) mic.click();
+    if (!recorder) mic.click();
   });
 
   // Mic: record → POST /api/listen → {text} → ask. Web Speech recognition if that fails.
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recorder = null;
+  let dropRecording = false;
 
   function browserListen() {
     if (!Rec) return void showSays(S.error);
@@ -526,6 +533,7 @@ function boot() {
       const type = recorder.mimeType;
       recorder = null;
       clearTimeout(cap);
+      if (dropRecording) return void (dropRecording = false, mic.textContent = S.mic);
       heard(new Blob(chunks, { type }));
     };
     const cap = setTimeout(() => recorder?.stop(), 15000); // one question, not a monologue
@@ -533,52 +541,10 @@ function boot() {
     mic.textContent = S.recording;
   }
 
-  // Speak: a Gemini Live conversation first; the record → /api/listen path if Live cannot start.
-  const canTalk = 'AudioWorkletNode' in window && 'WebSocket' in window;
-  const liveRow = (row) => {
-    liveRows.push({ stage: 'live', route: 'live', model: 'Gemini Live', level: '', ms: '', ...row });
-    renderJudge({ judge: { calls: lastCalls } });
-  };
-  function makeTalk() {
-    talkPlayer = createPlayer();
-    talkPlayer.mute(!soundOn);
-    return createLive({
-      fetch: (...a) => fetch(...a),
-      WebSocket,
-      openMic,
-      player: talkPlayer,
-      frame: () => (video.paused ? '' : grabFrame(video, null, 640)), // from the live video, not the frozen photo on screen
-      tools: {
-        next_step: ({ question }) => call('ask', clip(question), { keepCamera: true }),
-        done: () => call('done', '', { keepCamera: true }),
-        check_in: () => call('check_in', '', { keepCamera: true }),
-        didnt_work: ({ what_happened }) => call('help', clip(what_happened ?? ''), { keepCamera: true }),
-      },
-      ui: {
-        heard: (t) => { asked = t; showSays($('says-text').textContent); },
-        said: (t) => showSays(t),
-        state: (on) => { mic.textContent = on ? S.stopTalking : S.mic; },
-        trace: liveRow,
-        stopped: () => showSays(S.liveStopped),
-      },
-    });
-  }
-
-  if (canTalk || window.MediaRecorder || Rec) {
-    mic.addEventListener('click', async () => {
-      if (talk?.on) return talk.stop();
+  // Speak: BoB listens only after a tap, until the second tap (or 15 s).
+  if (window.MediaRecorder || Rec) {
+    mic.addEventListener('click', () => {
       if (recorder) return recorder.stop();
-      if (canTalk) {
-        try {
-          talk = makeTalk();
-          await talk.start();
-          video.play().catch(() => {}); // Live watches the camera; the taken photo stays on screen until the next reply
-          return;
-        } catch {
-          talkPlayer?.close();
-          talkPlayer = null;
-        }
-      }
       window.MediaRecorder ? record() : browserListen();
     });
   } else mic.hidden = true;

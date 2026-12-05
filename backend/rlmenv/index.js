@@ -136,7 +136,7 @@ The step: one action only (pressing a short run of buttons, like 2nd then MATRIX
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, around the one thing to touch; [] if nothing on the photo to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
-finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
+finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
 keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
@@ -147,7 +147,7 @@ The step: one action only (pressing a short run of buttons, like 2nd then MATRIX
 target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo; [] if nothing to point at.
 arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
 expected_result says what the next photo should show if the step worked.
-finished: true only if the photo already shows the goal reached and no step is left; then instruction_text says so in one short line and target_box is [].
+finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
 keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 

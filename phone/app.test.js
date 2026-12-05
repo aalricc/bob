@@ -47,7 +47,7 @@ test('drawArrow: direction wins, else the side with more room', () => {
 });
 
 test('fitJpeg steps quality down, then 800px, until under the limit', async () => {
-  const { fitJpeg, clip } = await import('./app.js');
+  const { fitJpeg } = await import('./app.js');
   const tried = [];
   // A noisy photo: size grows with side² and quality.
   const encode = (side, q) => { tried.push([side, q]); return 'x'.repeat(Math.round((side * side * q) / 2)); };
@@ -59,8 +59,6 @@ test('fitJpeg steps quality down, then 800px, until under the limit', async () =
   assert.equal(big.length, 100);
   assert.deepEqual(tried.at(-1), [800, 0.55]);
   assert.equal(fitJpeg(() => 'x'.repeat(500000), 640, 390000).length, 500000, 'nothing fits: smallest tried');
-  assert.equal(clip('a'.repeat(400)).length, 280);
-  assert.equal(clip(undefined), '');
 });
 
 test('drawMarks rings each button; numbers 1, 2… only when a step presses more than one', () => {

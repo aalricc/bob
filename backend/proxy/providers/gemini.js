@@ -1,5 +1,5 @@
 // Plain fetch to the Gemini Interactions API. No SDK. Shapes from aistudio.google.com/docs (read 2026-12-05); `npm run check` proves them.
-import { API, DIAGRAM, LIVE, VOICE } from '../../config/models.js';
+import { API, DIAGRAM, VOICE } from '../../config/models.js';
 import { BobError } from '../../contracts/errors.js';
 
 export const name = 'gemini';
@@ -145,34 +145,5 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     return body.id;
   }
 
-  // A one-use Live token with the setup locked in, so the phone can talk to Gemini Live without ever holding the key.
-  async function liveToken(setup, { now = Date.now(), live = LIVE } = {}) {
-    const where = { component: 'live' };
-    if (!apiKey) throw new BobError('no_key', 'GEMINI_API_KEY is empty in .env', where);
-    let res;
-    try {
-      res = await fetch(live.tokenUrl, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uses: 1,
-          expireTime: new Date(now + live.tokenMinutes * 60000).toISOString(),
-          newSessionExpireTime: new Date(now + 60000).toISOString(),
-          bidiGenerateContentSetup: setup,
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-    } catch (e) {
-      throw new BobError('network', scrub(e.message), where);
-    }
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = scrub(`HTTP ${res.status} ${body.error?.code ?? ''}: ${body.error?.message ?? ''}`);
-      throw new BobError(res.status === 401 || res.status === 403 ? 'bad_key' : res.status === 429 ? 'rate_limited' : 'upstream', detail, where);
-    }
-    if (!body.name) throw new BobError('upstream', 'no token in the reply', where);
-    return body.name;
-  }
-
-  return { name, send, speak, draw, designVoice, liveToken };
+  return { name, send, speak, draw, designVoice };
 }

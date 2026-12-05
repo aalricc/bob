@@ -15,7 +15,7 @@ export const ROUTES = {
   'rlm.sub': ['hydrogen', 'low'], // llm_query() sub-calls from the REPL
   verify: ['hydrogen', 'medium'],
   rescue: ['neon', 'high'], // RLM root, stage 7
-  // Speech to text for the mic. A plain call, not Gemini Live: BoB is tap-to-ask (one short question per tap, no stream),
+  // Speech to text for the mic. A plain call: BoB listens only when tapped (one short question per tap, no stream),
   // and this takes the browser's audio/webm recording as-is. Low thinking: transcription needs none.
   listen: ['hydrogen', 'low'],
   // Finds every button on BoB's drawn picture of the device (backend/diagram), so a step can circle it there.
@@ -29,6 +29,7 @@ export const DIAGRAM = {
   aspect_ratio: '3:4',
   image_size: '1K', // uppercase K: the API refuses '1k'
   ms: 120000,
+  waitMs: 45000, // step 1 waits this long for the picture, then goes on with the arrow on the photo
 };
 
 // Text to speech. gemini-3.8-flash-tts over flash-lite-tts: the instruction is the one thing the user hears with
@@ -64,20 +65,6 @@ export const ROUTE_LIMIT_MS = { fetch: 120000, 'fetch.video': 120000, keys: 1200
 export const GUIDE_WAIT_MS = 10000;
 // The limit is multiplied by this, by provider name. Tests use a tiny factor so a cut-off call is quick.
 export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
-
-// Gemini 4 Live (aistudio.google.com/docs/live-api, read 2026-12-05): the voice and conversation layer. It talks in the user's own language and calls
-// BoB's tools for each step, so the grounded manual + RLM pipeline still decides what to point at. MINIMAL thinking keeps
-// replies fast and is the only level where tool scheduling works. The phone connects with a short-lived token, never the key.
-export const LIVE = {
-  model: 'gemini-4-live',
-  voice: 'Kore',
-  languageCode: 'en-SG', // Singapore English accent conditioning (Live docs); the person may still speak any language
-  thinkingLevel: 'MINIMAL',
-  silenceMs: 700, // how long a pause ends the user's turn (docs suggest 500-800)
-  tokenMinutes: 30, // a token's whole life; one conversation per token
-  wsUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained',
-  tokenUrl: 'https://generativelanguage.googleapis.com/v1beta/auth_tokens',
-};
 
 // MIT RLM caps (backend/rlmenv).
 export const RLM = {

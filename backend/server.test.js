@@ -57,12 +57,3 @@ test('/api/speak returns audio; /api/listen sends the clip to the listen route a
   }
 });
 
-test('POST /api/live-token returns a token and the Live socket URL, never the key', async () => {
-  const s = await start({});
-  try {
-    const r = await (await fetch(`${s.base}/api/live-token`, { method: 'POST' })).json();
-    assert.deepEqual(r, { token: 'auth_tokens/fixture-token', wsUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained', model: 'gemini-4-live' });
-  } finally {
-    await s.close();
-  }
-});

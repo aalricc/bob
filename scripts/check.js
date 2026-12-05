@@ -5,14 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { make as makeDiagram } from '../backend/diagram/index.js';
 import { pathToFileURL } from 'node:url';
-import { API, DIAGRAM, LIVE, MODELS, ROUTES, VOICE } from '../backend/config/models.js';
+import { API, DIAGRAM, MODELS, ROUTES, VOICE } from '../backend/config/models.js';
 import { bool, obj, str } from '../backend/contracts/common.js';
 import { createGemini } from '../backend/proxy/providers/gemini.js';
 import { createProxy } from '../backend/proxy/index.js';
 import { openRepl } from '../backend/rlmenv/index.js';
 import { createVoice } from '../backend/voice/index.js';
-import { liveSetup } from '../backend/live/index.js';
-import { asText } from '../phone/live/live.js';
 
 const OK_SCHEMA = obj({ ok: bool() });
 const SAY_OK = [{ text: 'Reply with {"ok": true}.' }];
@@ -22,36 +20,8 @@ const DROPPABLE = ['maxLength', 'maxItems', 'minItems', 'minimum', 'maximum', 'a
 const CONFIG = 'backend/config/models.js';
 
 // Each check: run(provider) throws on failure; alts are other settings to try, and the FIX line if one works.
-// Mint a Live token, open the socket, send setup, say "Say OK", and wait for audio or turnComplete.
-export const tryLive = ({ wsUrl = LIVE.wsUrl, WS = globalThis.WebSocket, waitMs = 20000 } = {}) => async (p) => {
-  if (typeof p.liveToken !== 'function') throw new Error('provider.liveToken is missing in backend/proxy/providers/gemini.js');
-  const token = await p.liveToken(liveSetup());
-  await new Promise((resolve, reject) => {
-    const ws = new WS(`${wsUrl}?access_token=${encodeURIComponent(token)}`);
-    const done = (err) => {
-      clearTimeout(timer);
-      ws.onclose = ws.onmessage = null;
-      ws.close();
-      err ? reject(err) : resolve();
-    };
-    const timer = setTimeout(() => done(new Error(`no answer within ${waitMs / 1000} s`)), waitMs);
-    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: `models/${LIVE.model}` } }));
-    ws.onmessage = async (e) => {
-      let m;
-      try {
-        m = JSON.parse(await asText(e.data));
-      } catch {
-        return;
-      }
-      if (m.setupComplete) ws.send(JSON.stringify({ realtimeInput: { text: 'Say OK' } }));
-      if (m.serverContent?.turnComplete || m.serverContent?.modelTurn?.parts?.some((x) => x.inlineData)) done();
-    };
-    ws.onerror = () => {};
-    ws.onclose = (e) => done(new Error(`socket closed: ${e.code} ${e.reason ?? ''}`.trim()));
-  });
-};
 
-export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), WS } = {}) {
+export function checks({ photo = () => readFileSync(PHOTO).toString('base64') } = {}) {
   const ask = (route, extra = {}) => async (p) => {
     const [key, level] = ROUTES[route] ?? ['hydrogen', 'low'];
     const { text } = await p.send({ route, model: MODELS[key], level, system: 'Answer in JSON.', parts: SAY_OK, schema: OK_SCHEMA, search: false, ...extra });
@@ -147,13 +117,6 @@ export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), W
     fix: `model: '<an image model your key can use>'   (DIAGRAM in ${CONFIG})`,
   });
 
-  const plainWs = LIVE.wsUrl.replace(/Constrained$/, '');
-  list.push({
-    name: `live: ${LIVE.model} token + socket + "Say OK"`,
-    run: tryLive({ WS }),
-    fix: `model: '${LIVE.model}', / voice: '${LIVE.voice}', / wsUrl   (LIVE in ${CONFIG})`,
-    alts: plainWs !== LIVE.wsUrl ? [{ run: tryLive({ wsUrl: plainWs, WS }), fix: `wsUrl: '${plainWs}',   (LIVE in ${CONFIG}: the Constrained path is refused)` }] : [],
-  });
 
   list.push({
     name: 'python3 -I with the RLM REPL',

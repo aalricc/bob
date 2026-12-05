@@ -1,6 +1,6 @@
 // The whole BoB flow (spec §4.3): one handle(body) per tap, an in-memory session per session_id.
 import { randomUUID } from 'node:crypto';
-import { GUIDE_WAIT_MS } from '../config/models.js';
+import { DIAGRAM, GUIDE_WAIT_MS } from '../config/models.js';
 import { BobError } from '../contracts/errors.js';
 import { bobBody, reply } from '../contracts/common.js';
 import { log } from '../contracts/log.js';
@@ -21,7 +21,7 @@ const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; us
 const READING = { text: '', badge: 'Reading your device', source_url: '', fallback: true, pending: true };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 
-export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, draw }) {
+export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, diagramWaitMs = DIAGRAM.waitMs, draw }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
   // device_id → the one picture being drawn for it; gone once saved, so deleting the files redraws it.
@@ -31,11 +31,10 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
     if (problems.length) throw new BobError('bad_request', problems.join('; '), { component: 'session', stage: 1 });
-    if (body.action !== 'ask' && !body.image) throw new BobError('bad_request', `${body.action} needs an image`, { component: 'session', stage: 6 });
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
-      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
+      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     }
     const s = sessions.get(id);
@@ -57,7 +56,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   }
 
   async function flow(s, body, ctx, send) {
-    const { action, image } = body;
+    const { action } = body;
+    if (body.image) s.image = body.image;
+    const image = s.image; // "I'm done" sends no photo: the last one is reused
     let user_text = (body.user_text ?? '').trim();
 
     // Stage 1: code guardrails, no model.
@@ -90,7 +91,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
     if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
-    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id); // it may have finished during the guide wait
+    // The step is shown on BoB's picture, so wait for it (it has been drawing since spot), up to diagramWaitMs.
+    if (!s.diagram && drawing.has(s.device_id)) await Promise.race([drawing.get(s.device_id).catch(() => null), wait(diagramWaitMs)]);
+    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
 
     const showStep = (out, extra = '') => {
       const step = out.step;

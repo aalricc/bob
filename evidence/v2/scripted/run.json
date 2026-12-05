@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T04:30:42.789Z",
+  "started": "2026-12-05T04:49:46.927Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151",
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
       "status": "ready",
       "step_number": 0,
       "instruction_text": "",
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151",
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -76,7 +76,7 @@
       ]
     },
     {
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151",
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -111,7 +111,7 @@
       ]
     },
     {
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151",
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Press graph once more, the far right key on the top row.",
@@ -139,7 +139,7 @@
       ]
     },
     {
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151",
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -164,25 +164,30 @@
   ],
   "requests": [
     {
-      "action": "ask"
+      "action": "ask",
+      "hasImage": true
     },
     {
       "action": "ask",
       "user_text": "How do I draw a graph?",
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151"
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
+      "hasImage": true
     },
     {
       "action": "done",
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151"
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
+      "hasImage": false
     },
     {
       "action": "help",
       "user_text": "I cannot find the graph key",
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151"
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
+      "hasImage": true
     },
     {
       "action": "done",
-      "session_id": "14cac95c-e35a-4b08-960b-cb1472040151"
+      "session_id": "19104faa-6ec0-411f-a655-9a939d64c34c",
+      "hasImage": false
     }
   ],
   "inkPixels": 2893,
@@ -205,18 +210,6 @@
     "slice",
     "speak"
   ],
-  "liveToolResponse": {
-    "id": "call-1",
-    "name": "next_step",
-    "response": {
-      "status": "step",
-      "step_number": 1,
-      "instruction": "Press the blue 2nd button, top left.",
-      "message": "",
-      "scheduling": "WHEN_IDLE"
-    }
-  },
-  "overlayPixelsLive": 12328,
   "result": "pass",
-  "finished": "2026-12-05T04:30:47.412Z"
+  "finished": "2026-12-05T04:49:48.333Z"
 }

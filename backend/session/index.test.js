@@ -137,7 +137,7 @@ test('security: ../x id is refused before any file path; orders in user text are
 test('bad bodies are refused', async () => {
   const { handle } = await setup({});
   await assert.rejects(handle({ action: 'jump' }), { code: 'bad_request' });
-  await assert.rejects(handle({ action: 'check_in' }), { code: 'bad_request' });
+  assert.equal((await handle({ action: 'check_in' })).status, 'need_photo');
   const r = await handle({ action: 'ask' });
   assert.equal(r.status, 'need_photo');
 });
@@ -192,14 +192,16 @@ test('"Done, next step": no photo check; the next step comes from slice; a finis
   assert.ok(!provider.routes().includes('verify'), 'done never runs the photo check');
 });
 
-test('"I\'m not sure" sends what the person said to rescue; done/help need a photo', async () => {
+test('"I\'m stuck" sends what the person said to rescue; "I\'m done" reuses the last photo', async () => {
   const { provider, handle } = await setup({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, slice: final(1), rescue: final(1, 'Press 2nd first, then x-1, top left.') });
   const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
   const b = await handle({ action: 'help', image: IMG, user_text: 'I cannot find the matrix menu', session_id: a.session_id });
   assert.equal(b.instruction_text, 'Press 2nd first, then x-1, top left.');
   assert.ok(provider.calls.some((c) => c.route === 'rescue' && JSON.stringify(c.parts).includes('cannot find the matrix menu')));
-  await assert.rejects(handle({ action: 'done', session_id: a.session_id }), { code: 'bad_request' });
-  await assert.rejects(handle({ action: 'help', session_id: a.session_id }), { code: 'bad_request' });
+  const c = await handle({ action: 'done', session_id: a.session_id });
+  assert.equal(c.status, 'step');
+  assert.ok(JSON.stringify(provider.calls.at(-1).parts).includes(IMG), 'the last photo goes to slice');
+  assert.equal((await handle({ action: 'done' })).status, 'need_photo', 'a new session with no photo yet');
 });
 
 test('an Ask with no words names the device, starts the guide search, and gives no step', async () => {
@@ -257,4 +259,20 @@ test('device picture: drawn once in the background after spot, then each step ci
   assert.equal((await handle({ action: 'ask', image: IMG, user_text: 'again' })).status, 'step');
   await drawing.get('ti_84_plus_ce');
   assert.equal(provider.calls.filter((c) => c.route === 'draw').length, 2, 'a missing or broken picture is redrawn, no restart needed');
+});
+
+test('step 1 waits for the device picture, so the first step already circles its buttons', async () => {
+  const guidesDir = await mkdtemp(join(tmpdir(), 'bob-guides-'));
+  const provider = createScripted({
+    spot: SPOT,
+    fetch: { found: true, source_url: 'u', guide_text: GUIDE },
+    keys: async () => (await new Promise((r) => setTimeout(r, 30)), { keys: [{ id: 'on', label: 'ON', box: [900, 50, 940, 150] }] }), // a slow picture
+    draw: 'AAAA',
+    slice: { code: '', step: { ...step(1, 'Press ON.'), keys: ['on'] } },
+  });
+  const { callModel } = createProxy({ provider });
+  const { handle } = createSessions({ callModel, guidesDir, draw: provider.draw, guideWaitMs: 20, diagramWaitMs: 2000 });
+  const r = await handle({ action: 'ask', image: IMG, user_text: 'turn it on' });
+  assert.equal(r.diagram, '/api/diagram/ti_84_plus_ce.jpg');
+  assert.deepEqual(r.marks, [[900, 50, 940, 150]]);
 });
