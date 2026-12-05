@@ -6,7 +6,7 @@ test('every string is non-empty', () => {
   for (const [k, v] of Object.entries(S)) assert.ok(typeof v === 'string' && v.trim(), k);
 });
 
-test('the step buttons read "I\'m done, go to next step" and "I\'m stuck"', () => {
-  assert.equal(S.doneStep, "I'm done, go to next step");
+test('the step buttons read "I\'m done" and "I\'m stuck"', () => {
+  assert.equal(S.doneStep, "I'm done");
   assert.equal(S.notSure, "I'm stuck");
 });

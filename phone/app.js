@@ -2,7 +2,7 @@ import { S } from './strings.js';
 
 const MAX_SIDE = 1024;
 const MAX_IMAGE = 390000; // /api/bob refuses an image over 400,000 base64 characters
-const HEADING = { ready: S.whatNeed, done: S.finished, stopped: S.idle, need_photo: S.retakeHeading };
+const HEADING = { ready: S.whatNeed, done: S.defaultDone, stopped: S.idle, need_photo: S.retakeHeading };
 const YELLOW = '#fdd663'; // Google yellow
 const INK = '#f28b82'; // Google red
 const DARK = '#131314';
@@ -163,7 +163,7 @@ function boot() {
   const video = $('cam'), still = $('still'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const doneStep = $('done-step'), notSure = $('not-sure'), broken = $('quick-broken');
-  const prevStep = $('prev-step'), nextStep = $('next-step'), backStep = $('back-step');
+  const prevStep = $('prev-step'), startOver = $('start-over'), backStep = $('back-step');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake'), actions = $('actions');
   const player = new Audio();
@@ -183,10 +183,12 @@ function boot() {
   let at = -1; // index of the step on screen
   let lastCalls = [];
   let hasPicture = false;
+  let tick = 0; // the wait timer
+  let sureTimer = 0; // Start over asks twice in a guide
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
     'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
-    'prev-step': S.prevStep, 'next-step': S.nextStep, 'back-step': S.backStep,
+    'prev-step': S.prevStep, 'start-over': S.startOver, 'back-step': S.backStep,
     mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge,
     'pen-text': S.penShort, 'retake-text': S.retakeShort, 'flip-text': S.flipShort, 'cancel-text': S.cancelShort };
   for (const [id, t] of Object.entries(text)) $(id).textContent = t;
@@ -194,6 +196,7 @@ function boot() {
   input.setAttribute('aria-label', S.askLabel);
   pen.setAttribute('aria-label', S.pen);
   shutter.setAttribute('aria-label', S.takePhoto);
+  shutter.title = `${S.takePhoto} (${S.takeHint})`;
   retake.setAttribute('aria-label', S.retake);
   flip.setAttribute('aria-label', S.flipShort);
   cancelPen.setAttribute('aria-label', S.cancelPen);
@@ -206,7 +209,7 @@ function boot() {
   // --- header toggles ---
   function setSound(on) {
     soundOn = on;
-    soundToggle.setAttribute('aria-label', on ? S.soundOn : S.soundOff);
+    soundToggle.setAttribute('aria-label', S.voice); // the pressed state says on / off
     soundToggle.title = on ? S.soundOn : S.soundOff;
     soundToggle.setAttribute('aria-pressed', String(on));
     if (!on) {
@@ -253,6 +256,7 @@ function boot() {
     const r = Math.min(16 / 10, Math.max(3 / 4, video.videoWidth / video.videoHeight));
     card.style.aspectRatio = String(r);
     shutter.disabled = busy;
+    focusPrimary();
   });
 
   // --- pen: draw a red circle on the frozen photo; it is burned into the JPEG ---
@@ -276,12 +280,12 @@ function boot() {
   shutter.addEventListener('click', () => {
     video.pause();
     freeze();
-    if (mode === 'stuck') showSays(S.tellMe); // the step stays on screen; now Speak / Ask
+    if (mode === 'stuck') setStuckPrompt(S.tellMe); // the step stays on screen; now Speak / Ask
     else instruction.textContent = S.photoTaken;
   });
   retake.addEventListener('click', () => {
     live();
-    if (mode === 'stuck') showSays(S.stuckPhoto);
+    if (mode === 'stuck') setStuckPrompt(S.stuckPhoto);
     else instruction.textContent = S.idle;
   });
   setPhase();
@@ -325,7 +329,22 @@ function boot() {
   function setPhase() {
     const shot = still.hidden ? 'camera' : 'photo';
     $('run-screen').dataset.phase = mode === 'stuck' ? `stuck-${shot}` : mode || shot;
+    focusPrimary();
   }
+  // Keyboard users: when the focused control disappears or is disabled, move focus to the phase's main control.
+  function focusPrimary() {
+    const a = document.activeElement;
+    if (a && a !== document.body && !a.disabled && a.offsetParent) return;
+    const p = $('run-screen').dataset.phase;
+    const typing = matchMedia('(pointer: fine)').matches ? input : null; // a phone keyboard would cover the picture
+    (p === 'guide' ? doneStep : /^(ready|photo|stuck-photo)$/.test(p) ? typing : shutter)?.focus();
+  }
+  // Space or Enter takes the photo on a laptop.
+  document.addEventListener('keydown', (e) => {
+    if ((e.key !== ' ' && e.key !== 'Enter') || e.target.closest('input, button, [role=button]') || !/camera$/.test($('run-screen').dataset.phase)) return;
+    e.preventDefault();
+    if (!shutter.disabled) shutter.click();
+  });
   function setMode(m) {
     mode = m;
     setPhase();
@@ -344,14 +363,24 @@ function boot() {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
-    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake, prevStep, nextStep, backStep]) b.disabled = on;
+    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake, prevStep, startOver, backStep]) b.disabled = on;
     shutter.disabled = on || !video.videoWidth; // no stream, no shutter
-    if (!on) setNav();
-    if (on) {
-      instruction.textContent = mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
-      $('looking-text').textContent = mode || hasPicture ? S.lookingChip : S.drawingChip;
-      stepN.hidden = true;
+    clearInterval(tick);
+    if (!on) {
+      setNav();
+      focusPrimary();
+      return;
     }
+    const chip = mode || hasPicture ? S.lookingChip : S.drawingChip;
+    instruction.textContent = mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
+    $('looking-text').textContent = chip;
+    $('says').hidden = true; // the old answer is not shown while a new one is coming
+    stepN.hidden = true;
+    const t0 = Date.now();
+    tick = setInterval(() => { // a long wait shows it is still working
+      const secs = Math.round((Date.now() - t0) / 1000);
+      if (secs >= 10) $('looking-text').textContent = `${chip} ${secs}s`;
+    }, 1000);
   }
 
   function showSays(says) {
@@ -379,9 +408,9 @@ function boot() {
     instruction.textContent = step ? view.arrow.label : HEADING[view.status] ?? S.retakeHeading;
     actions.hidden = !view.canDone;
     stepN.hidden = !step;
-    stepN.textContent = `${S.stepN} ${view.step.n}`;
+    stepN.textContent = `${S.stepN} ${view.step.n}${view.marks.length > 1 ? ` · ${S.pressRings} 1–${view.marks.length}` : ''}`;
     badge.textContent = view.badge;
-    showSays(view.says);
+    showSays(view.status === 'done' ? S.finishedHint : view.says);
     broken.hidden = step;
     doneStep.hidden = notSure.hidden = !view.canDone;
     label.hidden = !(step && view.arrow.box.length);
@@ -392,7 +421,15 @@ function boot() {
     showDiagram(view.diagram, view.marks);
     $('run-screen').classList.toggle('no-marks', step && !view.marks.length); // a step with no ring: keep the photo + arrow too
     if (view.speak) speak(view.speak); // said once; BoB then waits for a tap
-    if (view.status === 'ready') input.focus(); // BoB just asked "what do you need help with?"
+    focusPrimary();
+  }
+  // "I'm stuck": the prompt is the heading, with the step it is about above it. No card: BoB has said nothing yet.
+  function setStuckPrompt(text) {
+    asked = '';
+    instruction.textContent = text;
+    stepN.hidden = !steps[at];
+    stepN.textContent = `${S.stepN} ${at + 1} · ${steps[at]?.arrow.label}`;
+    showSays('');
   }
 
   // BoB's picture of the device on top during the guide, with this step's buttons circled. Hidden until it is drawn;
@@ -465,6 +502,7 @@ function boot() {
   async function call(action, userText) {
     if (busy) return;
     if (action === 'ask' || action === 'help') asked = userText || '';
+    if (action === 'done') asked = ''; // your last message belongs to the step it was about
     if (action !== 'help') helping = false;
     setBusy(true);
     try {
@@ -490,6 +528,10 @@ function boot() {
       if (reply.session_id) sessionId = reply.session_id;
       setBusy(false);
       let view = toView(reply);
+      if (reply.status === 'need_photo' && mode === 'stuck') { // still stuck: retake and tell BoB again
+        renderJudge(view);
+        return setStuckPrompt(view.says || S.retakeHeading);
+      }
       const midGuide = steps[at] && (mode === 'guide' || mode === 'stuck');
       // Mid-guide, a failed model call (need_photo) keeps the step on screen with the message; the tap can be tried again.
       if (reply.status === 'need_photo' && midGuide) view = { ...steps[at], says: view.says, speak: view.says, judge: view.judge };
@@ -498,7 +540,7 @@ function boot() {
         steps = steps.slice(0, reply.step_number - 1);
         at = steps.push(view) - 1;
       } else [steps, at] = [[], -1];
-      if (reply.status === 'done' || reply.status === 'stopped') sessionId = '';
+      if (reply.status === 'done' || reply.status === 'stopped') [sessionId, asked] = ['', ''];
       if (view.status === 'step') setMode('guide');
       else if (reply.status === 'ready') setMode('ready'); // "what do you need help with?" on BoB's picture + the Ask box
       else {
@@ -510,6 +552,11 @@ function boot() {
       setNav();
     } catch {
       setBusy(false);
+      if (mode === 'stuck') { // stay here: the photo is on screen, so Ask is the retry
+        setStuckPrompt(S.error);
+        if (userText) input.value = userText;
+        return;
+      }
       if (steps[at] && mode) {
         setMode('guide');
         return render({ ...steps[at], says: S.error, speak: '' }); // the step stays: the buttons can be tapped again
@@ -529,29 +576,47 @@ function boot() {
       recorder.stop();
     }
     // After "I'm stuck", what they type or say is the problem, not a new question.
-    if (helping) return void (t ? call('help', t) : showSays(S.tellMe));
+    if (helping) return void (t ? call('help', t) : setStuckPrompt(S.tellMe));
     call('ask', t);
   });
   broken.addEventListener('click', () => call('ask', S.broken));
   // Previous / Next: steps already given, no model call. I'm done on an earlier step just moves forward.
   function goTo(i) {
     at = i;
+    asked = '';
     render(steps[at]);
     setNav();
   }
   function setNav() {
-    prevStep.disabled = busy || at <= 0;
-    nextStep.disabled = busy || at >= steps.length - 1;
+    prevStep.hidden = at <= 0;
   }
   prevStep.addEventListener('click', () => at > 0 && goTo(at - 1));
-  nextStep.addEventListener('click', () => at < steps.length - 1 && goTo(at + 1));
+  // Start over: back to the camera. In a guide it takes a second tap, so a slip does not lose the steps.
+  startOver.addEventListener('click', () => {
+    if (mode === 'guide' && !sureTimer) {
+      startOver.textContent = S.startOverSure;
+      sureTimer = setTimeout(resetSure, 4000);
+      return;
+    }
+    resetSure();
+    [steps, at, sessionId, asked, helping] = [[], -1, '', '', false];
+    setMode('');
+    live();
+    render({ status: 'stopped', arrow: { box: [], label: '', direction: 'none' }, says: '', step: { n: 0 }, badge: '', diagram: '', marks: [], canDone: false, speak: '' });
+    setNav();
+  });
+  function resetSure() {
+    clearTimeout(sureTimer);
+    sureTimer = 0;
+    startOver.textContent = S.startOver;
+  }
   doneStep.addEventListener('click', () => (at < steps.length - 1 ? goTo(at + 1) : call('done')));
   // "I'm stuck": a photo of where they are stuck first (camera + shutter), then retake / circle / Speak / Ask.
   notSure.addEventListener('click', () => {
     helping = true;
     setMode('stuck');
     live();
-    showSays(S.stuckPhoto);
+    setStuckPrompt(S.stuckPhoto);
   });
   backStep.addEventListener('click', () => {
     helping = false;

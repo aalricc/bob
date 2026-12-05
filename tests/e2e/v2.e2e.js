@@ -138,14 +138,13 @@ try {
   run.overlayPixelsStep2 = await overlayPixels();
   assert.deepEqual(run.steps.at(-1).marks, [KEYS[1].box], 'step 2 rings graph only');
   assert.ok(await page.getByTestId('diagram').isVisible(), 'the picture stays for the whole guide');
-  // Previous / Next move through the steps already given, with no request.
+  // Previous and I'm done (on an earlier step) move through the steps already given, with no request.
   const asked = run.requests.length;
   await page.getByTestId('prev-step').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Press the blue'));
-  assert.ok(await page.getByTestId('prev-step').isDisabled(), 'no step before step 1');
-  await page.getByTestId('next-step').click();
+  assert.ok(await page.getByTestId('prev-step').isHidden(), 'no step before step 1');
+  await page.getByTestId('done').click();
   await page.waitForFunction(() => document.querySelector('[data-testid=instruction]').textContent.startsWith('Now press the graph'));
-  assert.ok(await page.getByTestId('next-step').isDisabled(), 'the newest step: I\'m done asks for the next one');
   assert.equal(run.requests.length, asked, 'no request for Previous / Next');
   assert.ok(run.overlayPixelsStep2 > 500, 'step 2 arrow drawn');
   await page.screenshot({ path: join(OUT, '03-step2.png'), fullPage: true });
