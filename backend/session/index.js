@@ -34,7 +34,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
-      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
+      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', look: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     }
     const s = sessions.get(id);
@@ -75,7 +75,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (!s.device_id) {
       const spot = await spotStage.run({ image, user_text, knownIds: await listIds(ctx.guidesDir) }, ctx);
       if (!spot.identified) return send('need_photo', { message: 'Show me the label with the model name.' });
-      Object.assign(s, { device_id: spot.device_id, make: spot.make, model: spot.model, screen_state: spot.screen_state });
+      Object.assign(s, { device_id: spot.device_id, make: spot.make, model: spot.model, screen_state: spot.screen_state, look: spot.look });
     }
     // BoB's picture of the device: drawn in the background the first time, then read from the cache on every tap.
     s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
@@ -177,7 +177,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   function startDrawing(s, ctx) {
     const id = s.device_id;
     if (!draw || drawing.has(id) || (drawFails.get(id)?.tries ?? 0) >= MAX_DRAWS) return;
-    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model }, { draw, callModel, guidesDir: ctx.guidesDir });
+    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model, look: s.look }, { draw, callModel, guidesDir: ctx.guidesDir });
     job.then(
       () => drawFails.delete(id),
       (e) => {

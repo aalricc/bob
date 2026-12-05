@@ -29,7 +29,7 @@ const KEYS = [{ id: 'second', label: '2nd', box: [500, 150, 540, 300] }, { id: '
 const provider = createScripted({
   draw: picture,
   keys: { keys: KEYS },
-  spot: { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', identified: true },
+  spot: { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', look: 'black body, blue 2nd key', identified: true },
   fetch: { found: true, source_url: 'https://education.ti.com/guidebook.pdf', guide_text: GUIDE },
   slice: [
     { code: 'print("\\n".join(GUIDE_TEXT.split("\\n")[10:40]))' },

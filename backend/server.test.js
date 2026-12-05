@@ -33,7 +33,7 @@ test('health, static phone files, and no escape from phone/', async () => {
 });
 
 test('POST /api/bob answers in the reply shape; bad JSON is a 400', async () => {
-  const s = await start({ spot: { device_id: 'x_1', make: '', model: '', screen_state: '', identified: false } });
+  const s = await start({ spot: { device_id: 'x_1', make: '', model: '', screen_state: '', look: '', identified: false } });
   try {
     const r = await (await fetch(`${s.base}/api/bob`, { method: 'POST', body: JSON.stringify({ action: 'ask', image: 'AAAA' }) })).json();
     assert.equal(r.status, 'need_photo');

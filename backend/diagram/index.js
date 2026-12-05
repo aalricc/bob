@@ -20,10 +20,11 @@ const keysPath = (dir, id) => join(dir, `${checkId(id)}.keys.json`);
 
 // Drawn from the make and model alone, never from the user's photo: the picture is the device as made, not their angle,
 // glare or hands. The photo only names the device (spot).
-export const drawPrompt = (make, model) =>
+export const drawPrompt = (make, model, look = '') =>
   `Draw a clean, flat, front-view 2D illustration of the ${`${make} ${model}`.trim().slice(0, 120)}, like a diagram in its manual. ` +
   'The whole device straight on, centred and filling the frame, on a plain white background. No hands, no shadows, no tilt. ' +
-  'Copy the real button layout of this exact model. Every button shows its printed label, and any small label printed above or beside it, sharp and easy to read.';
+  'Copy the real button layout of this exact model. Every button shows its printed label, and any small label printed above or beside it, sharp and easy to read.' +
+  (look ? ` This is the exact edition, so match it: ${look.slice(0, 240)}.` : '');
 
 const KEYS_SYSTEM = `${UNTRUSTED_RULE}
 The image is a front-view drawing of a device. List every button, key, dial or switch on it, at most 90.
@@ -46,8 +47,8 @@ async function put(target, content) {
 }
 
 /** Draws and saves the picture plus its keys. draw: provider.draw. callModel: the proxy's. */
-export async function make({ device_id, make: brand, model }, { draw, callModel, guidesDir }) {
-  const picture = await draw({ prompt: drawPrompt(brand, model) });
+export async function make({ device_id, make: brand, model, look }, { draw, callModel, guidesDir }) {
+  const picture = await draw({ prompt: drawPrompt(brand, model, look) });
   const { data: found } = await callModel(
     { route: 'keys', system: KEYS_SYSTEM, parts: [{ image: picture }, { text: data('device', `${brand} ${model}`.trim()) }], schema: KEYS },
     { stage: 5 },
