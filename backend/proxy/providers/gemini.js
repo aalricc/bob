@@ -29,7 +29,7 @@ export function toBlock(part) {
 
 // `api` is only passed by scripts/check.js, to try a setting before telling the user which config line to change.
 export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
-  // The key must never reach a log, an error or the judge view, even if the other end echoes it back.
+  // The key must never reach a log, an error or the console, even if the other end echoes it back.
   const scrub = (text) => (apiKey ? String(text).replaceAll(apiKey, '[key]') : String(text));
 
   async function post(body, where, signal) {

@@ -142,7 +142,7 @@ A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator
    - "How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?"
    - "ok done" after each step, "that didn't work" if it goes wrong
    - follow-up: "Is 1-Var Stats in the STAT CALC menu?"
-8. Open **Judge view** to show the trace: every stage, model, thinking level and timing, Live tool calls, and how few guide characters each RLM slice read.
+8. Open **Console** to show the trace: every stage, model, thinking level and timing, Live tool calls, and how few guide characters each RLM slice read.
 
 ### 2. Judges testing anything
 
