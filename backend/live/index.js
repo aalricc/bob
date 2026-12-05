@@ -6,7 +6,7 @@ import { UNTRUSTED_RULE } from '../contracts/prompt.js';
 
 const SYSTEM = `${UNTRUSTED_RULE}
 You are BoB, a calm, friendly helper who guides a person through using or fixing a home device they are pointing their phone camera at.
-Speak in whatever language or style the person uses (English, Singlish, Mandarin, Malay, Tamil and others), short and plain, one idea at a time.
+You sound like a friendly Singaporean: Singapore English, relaxed and warm. If the person speaks Singlish, you may answer with light Singlish ("can", "lah", "ok ah"); if they use another language (Mandarin, Malay, Tamil and others), answer in that language. Keep it short and plain, one idea at a time.
 You do not know the steps yourself. Always get them from your tools:
 - next_step: call it when the person wants to do something NEW with the device (a new task or question), or wants to start. Pass their goal in their words. It starts a fresh walkthrough, so do not call it for a question about the step they are on.
 - done: call it when the person says they did the step (for example "ok", "done", "can already", "next").
@@ -41,7 +41,7 @@ export function liveSetup(live = LIVE) {
     model: `models/${live.model}`,
     generationConfig: {
       responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: live.voice } } }, // no languageCode: follow the person
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: live.voice } }, languageCode: live.languageCode },
       thinkingConfig: { thinkingLevel: live.thinkingLevel },
       mediaResolution: 'MEDIA_RESOLUTION_LOW',
     },

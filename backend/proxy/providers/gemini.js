@@ -85,14 +85,15 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
   }
 
   // Text to speech (aistudio.google.com/docs/speech-generation): returns a ready-to-play WAV (24 kHz mono 16-bit).
-  async function speak(text, { signal, voice = VOICE } = {}) {
+  // voiceId: a designed voice (voice_...) to use instead of the prebuilt fallback.
+  async function speak(text, { signal, voice = VOICE, voiceId } = {}) {
     const where = { component: 'speak' };
     const content = await post(
       {
         model: voice.ttsModel,
         input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: voice.style }] }] }],
         response_format: { type: 'audio' },
-        generation_config: { speech_config: [{ voice: voice.voice }] },
+        generation_config: { speech_config: [{ voice: voiceId || voice.voice }] },
         store: false,
       },
       where,
@@ -101,6 +102,29 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     const audio = content.find((b) => b.type === 'audio');
     if (!audio?.data) throw new BobError('upstream', 'no audio in the reply', where);
     return { audio: Buffer.from(audio.data, 'base64'), mime: audio.mime_type ?? 'audio/wav' };
+  }
+
+  // Voice design (aistudio.google.com/docs/voice-design): makes a stored voice from a description, returns its voice_... id.
+  async function designVoice(voice = VOICE) {
+    const where = { component: 'speak' };
+    if (!apiKey) throw new BobError('no_key', 'GEMINI_API_KEY is empty in .env', where);
+    let res;
+    try {
+      res = await fetch(voice.voicesUrl, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          store: true,
+          voice: { model: voice.ttsModel, type: 'prompted', display_name: voice.design.display_name, language_code: voice.design.language_code, prompted: { input: voice.design.prompt } },
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (e) {
+      throw new BobError('network', scrub(e.message), where);
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.id) throw new BobError('upstream', scrub(`voice design: HTTP ${res.status} ${body.error?.message ?? 'no id'}`), where);
+    return body.id;
   }
 
   // A one-use Live token with the setup locked in, so the phone can talk to Gemini Live without ever holding the key.
@@ -132,5 +156,5 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     return body.name;
   }
 
-  return { name, send, speak, liveToken };
+  return { name, send, speak, designVoice, liveToken };
 }

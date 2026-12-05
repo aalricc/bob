@@ -1,5 +1,9 @@
 // Gemini voice: text to speech straight from the provider, speech to text as one `listen` route call.
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { VOICE } from '../config/models.js';
 import { obj, str } from '../contracts/common.js';
+import { log } from '../contracts/log.js';
 import { BobError } from '../contracts/errors.js';
 import { UNTRUSTED_RULE } from '../contracts/prompt.js';
 
@@ -7,10 +11,33 @@ const AUDIO_TYPES = /^audio\/(webm|ogg|wav|m4a|mpeg|mp3|aac|flac)$/;
 const SYSTEM = `${UNTRUSTED_RULE}\nWrite down exactly what the person says in the recording, as plain text. If nothing is said, return "".`;
 
 // Returns undefined when the provider cannot speak, so the server simply has no voice routes.
-export function createVoice({ provider, callModel }) {
+// The designed voice id is saved next to the guides (GUIDES_DIR, a bucket on Cloud Run), so it is made once, not per start.
+const VOICE_FILE = '_voice.json';
+const MAX_AGE_MS = 300 * 24 * 3600 * 1000; // stored voices expire after a year; remake well before that
+
+export function createVoice({ provider, callModel, guidesDir, voice = VOICE }) {
   if (!provider.speak) return undefined;
+  let voiceId; // a promise: the designed id, or '' for the prebuilt fallback
+
+  async function designed() {
+    if (!voice.design || !provider.designVoice || !guidesDir) return '';
+    const file = join(guidesDir, VOICE_FILE);
+    const saved = await readFile(file, 'utf8').then(JSON.parse).catch(() => null);
+    if (saved?.id && saved.prompt === voice.design.prompt && Date.now() - saved.created < MAX_AGE_MS) return saved.id;
+    const id = await provider.designVoice(voice);
+    await writeFile(file, JSON.stringify({ id, prompt: voice.design.prompt, created: Date.now() }));
+    log('speak', 5, `designed voice ${id} saved`);
+    return id;
+  }
+
   return {
-    speak: (text) => provider.speak(text),
+    async speak(text) {
+      voiceId ??= designed().catch((e) => {
+        log('speak', 5, `voice design failed (${e.code ?? e.message}); using ${voice.voice}`);
+        return ''; // keep the fallback for this run; a restart tries again
+      });
+      return provider.speak(text, { voiceId: await voiceId });
+    },
     async listen(audio, type) {
       // Safari records audio/mp4; Gemini's list names the same container audio/m4a.
       const mime = String(type).split(';')[0].trim().replace(/^audio\/mp4$/, 'audio/m4a');

@@ -28,7 +28,7 @@ async function readBody(req, max = MAX_BODY) {
 export function createServer({ provider, guidesDir = 'guides_cache' } = {}) {
   const { callModel } = createProxy({ provider });
   const { handle } = createSessions({ callModel, guidesDir });
-  const voice = createVoice({ provider, callModel });
+  const voice = createVoice({ provider, callModel, guidesDir });
 
   return createHttp(async (req, res) => {
     const json = (status, body) => {

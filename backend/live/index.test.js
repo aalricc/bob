@@ -7,7 +7,7 @@ test('Live setup: gemini-4-live, audio out, compression on, transcripts on, no f
   const s = liveSetup();
   assert.equal(s.model, 'models/gemini-4-live');
   assert.deepEqual(s.generationConfig.responseModalities, ['AUDIO']);
-  assert.equal(s.generationConfig.speechConfig.languageCode, undefined);
+  assert.equal(s.generationConfig.speechConfig.languageCode, 'en-SG');
   assert.deepEqual(s.contextWindowCompression, { slidingWindow: {} });
   assert.deepEqual(Object.keys(s).filter((k) => k.endsWith('Transcription')).sort(), ['inputAudioTranscription', 'outputAudioTranscription']);
   assert.deepEqual(TOOLS.map((t) => t.name), ['next_step', 'done', 'check_in', 'didnt_work']);

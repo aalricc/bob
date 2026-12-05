@@ -22,7 +22,19 @@ export const ROUTES = {
 
 // Text to speech. gemini-3.8-flash-tts over flash-lite-tts: the instruction is the one thing the user hears with
 // busy hands, so clarity beats the small saving. Kore is a firm, clear voice; style is steered to calm and slow.
-export const VOICE = { ttsModel: 'gemini-3.8-flash-tts', voice: 'Kore', style: 'calm, clear and patient, speaking slowly' };
+export const VOICE = {
+  ttsModel: 'gemini-3.8-flash-tts',
+  voice: 'Kore', // fallback if the designed voice below cannot be made
+  style: 'calm, clear and patient, speaking slowly', // delivery only: Google's docs say accents do not belong in style
+  // A Singaporean accent: TTS has no en-SG setting, so BoB designs a voice once (POST /v1beta/voices), saves its id in
+  // GUIDES_DIR, and reuses it. Set design to null to use `voice` only.
+  design: {
+    display_name: 'BoB Singapore',
+    language_code: 'en-SG',
+    prompt: 'A friendly, patient Singaporean helper in their early 30s with a natural Singapore English accent, warm and clear, like a helpful neighbour explaining something step by step.',
+  },
+  voicesUrl: 'https://generativelanguage.googleapis.com/v1beta/voices',
+};
 
 export const API = {
   url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
@@ -48,6 +60,7 @@ export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
 export const LIVE = {
   model: 'gemini-4-live',
   voice: 'Kore',
+  languageCode: 'en-SG', // Singapore English accent conditioning (Live docs); the person may still speak any language
   thinkingLevel: 'MINIMAL',
   silenceMs: 700, // how long a pause ends the user's turn (docs suggest 500-800)
   tokenMinutes: 30, // a token's whole life; one conversation per token
