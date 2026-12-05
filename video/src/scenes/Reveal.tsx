@@ -4,13 +4,13 @@ import { T } from '../theme';
 import { FlashCut } from '../motion/FlashCut';
 import { Wordmark } from '../parts/Wordmark';
 
-// 310-374: the answer. The wordmark slams in on an impact hit, its ring lights, then "can." lands with the voice.
+// 280-350: the answer. The wordmark slams in on an impact hit, its ring lights, then "can." lands with the voice.
 export const Reveal: React.FC = () => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const slam = spring({ frame: f, fps, config: { damping: 12, mass: 0.7 }, durationInFrames: 20 });
-  const can = spring({ frame: f - 24, fps, config: { damping: 200 }, durationInFrames: 14 });
-  const out = interpolate(f, [54, 64], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const can = spring({ frame: f - 22, fps, config: { damping: 200 }, durationInFrames: 14 });
+  const out = interpolate(f, [60, 70], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   return (
     <AbsoluteFill style={{ background: T.bg, opacity: out }}>
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse 50% 45% at 50% 50%, #1c2026 0%, transparent 70%)' }} />

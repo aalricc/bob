@@ -11,8 +11,8 @@ import { Close } from './scenes/Close';
 // The 35 s opener. capture: the real app recording (public/<file>), added when the app is final.
 export const Promo: React.FC<{ capture?: string }> = ({ capture }) => (
   <AbsoluteFill style={{ background: T.bg }}>
-    <Sequence durationInFrames={CUE.ask - 6}><Problem /></Sequence>
-    {/* 6 frames of black, then the question */}
+    <Sequence durationInFrames={CUE.ask - 8}><Problem /></Sequence>
+    {/* 8 frames of black, then the question */}
     <Sequence from={CUE.ask} durationInFrames={CUE.can - CUE.ask}><Ask /></Sequence>
     <Sequence from={CUE.can} durationInFrames={CUE.sees - CUE.can}><Reveal /></Sequence>
     <Sequence from={CUE.sees} durationInFrames={CUE.phone - CUE.sees}><Sees /></Sequence>

@@ -3,9 +3,9 @@ import { AbsoluteFill } from 'remotion';
 import { T } from '../theme';
 import { Words } from '../parts/Words';
 
-// 252-310: a hard cut to black, one question.
+// 218-280: a hard cut to black, one question.
 export const Ask: React.FC = () => (
   <AbsoluteFill style={{ background: '#000', alignItems: 'center', justifyContent: 'center' }}>
-    <Words text="Can you fix it?" at={4} size={120} stagger={4} />
+    <Words text="Can you fix it?" at={8} size={120} stagger={4} />
   </AbsoluteFill>
 );

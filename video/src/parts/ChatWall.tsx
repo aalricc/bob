@@ -16,8 +16,8 @@ export const ChatWall: React.FC<{ at: number }> = ({ at }) => {
   const f = useCurrentFrame() - at;
   const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
   // Streams slowly, then faster and faster: it never ends.
-  const chars = Math.floor(interpolate(f, [22, 70, 170], [0, 220, ANSWER.length], clamp));
-  const scroll = interpolate(f, [65, 175], [0, -330], clamp);
+  const chars = Math.floor(interpolate(f, [22, 60, 150], [0, 220, ANSWER.length], clamp));
+  const scroll = interpolate(f, [55, 155], [0, -330], clamp);
   return (
     <div style={{ width: 760, height: 820, borderRadius: 32, background: T.card, border: `1px solid ${T.line}`, overflow: 'hidden', position: 'relative', fontFamily: T.font }}>
       <div style={{ padding: 40, transform: `translateY(${scroll}px)` }}>
