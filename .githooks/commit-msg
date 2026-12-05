@@ -1,0 +1,6 @@
+#!/bin/sh
+# Repo rule: Claude is never added as a contributor.
+if grep -qiE '^co-authored-by:.*(claude|anthropic)' "$1"; then
+  echo "commit-msg: remove the Co-Authored-By Claude line (repo rule: Claude is never a contributor)" >&2
+  exit 1
+fi

@@ -417,7 +417,7 @@ function boot() {
   // Speak: a Gemini Live conversation first; the record → /api/listen path if Live cannot start.
   const canTalk = 'AudioWorkletNode' in window && 'WebSocket' in window;
   const liveRow = (row) => {
-    liveRows.push({ stage: 'live', route: 'live', model: 'gemini-4-live', level: '', ms: '', ...row });
+    liveRows.push({ stage: 'live', route: 'live', model: 'Gemini Live', level: '', ms: '', ...row });
     renderJudge({ judge: { calls: lastCalls } });
   };
   function makeTalk() {

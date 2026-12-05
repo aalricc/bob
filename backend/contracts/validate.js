@@ -28,7 +28,7 @@ export function validate(schema, value, path = '$') {
   return out;
 }
 
-// Models ignore maxLength (docs/api-notes.md), so model output is trimmed to the schema's limits instead of being refused
+// The API ignores maxLength, so model output is trimmed to the schema's limits instead of being refused
 // for one long field. User input is never clipped: it goes through validate() and is refused.
 export function clip(schema, value) {
   if (schema.type === 'string' && typeof value === 'string' && schema.maxLength != null) return value.slice(0, schema.maxLength);

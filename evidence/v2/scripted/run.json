@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T02:32:38.663Z",
+  "started": "2026-12-05T02:37:20.706Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "94e10b92-1c9e-4b70-9b26-a7ce403a9b7c",
+      "session_id": "681ee40f-b91d-45c1-b529-dc4e0098ad82",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -32,7 +32,7 @@
           "model": "gemini-4-neon",
           "level": "low",
           "status": "ok",
-          "ms": 1,
+          "ms": 0,
           "note": "tier 1 manual"
         },
         {
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "session_id": "94e10b92-1c9e-4b70-9b26-a7ce403a9b7c",
+      "session_id": "681ee40f-b91d-45c1-b529-dc4e0098ad82",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "session_id": "94e10b92-1c9e-4b70-9b26-a7ce403a9b7c",
+      "session_id": "681ee40f-b91d-45c1-b529-dc4e0098ad82",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -106,7 +106,7 @@
           "model": "gemini-4-hydrogen",
           "level": "medium",
           "status": "ok",
-          "ms": 1,
+          "ms": 0,
           "note": ""
         }
       ]
@@ -140,5 +140,5 @@
   },
   "overlayPixelsLive": 11857,
   "result": "pass",
-  "finished": "2026-12-05T02:32:42.802Z"
+  "finished": "2026-12-05T02:37:24.822Z"
 }

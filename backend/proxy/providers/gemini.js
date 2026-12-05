@@ -1,4 +1,4 @@
-// Plain fetch to the Gemini Interactions API. No SDK. Request shape: docs/api-notes.md.
+// Plain fetch to the Gemini Interactions API. No SDK. Shapes from aistudio.google.com/docs (read 2026-12-05); `npm run check` proves them.
 import { API, LIVE, VOICE } from '../../config/models.js';
 import { BobError } from '../../contracts/errors.js';
 
@@ -84,7 +84,7 @@ export function createGemini({ apiKey, fetch = globalThis.fetch, api = API }) {
     };
   }
 
-  // Text to speech (docs/api-notes.md): returns a ready-to-play WAV (24 kHz mono 16-bit).
+  // Text to speech (aistudio.google.com/docs/speech-generation): returns a ready-to-play WAV (24 kHz mono 16-bit).
   async function speak(text, { signal, voice = VOICE } = {}) {
     const where = { component: 'speak' };
     const content = await post(

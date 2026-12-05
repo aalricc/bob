@@ -1,5 +1,5 @@
 // Gemini 4 Live in the browser: mic + camera in, voice out, and BoB's tools run through the same code as the buttons.
-// Wire format: docs/live-notes.md. The setup is locked inside the token from POST /api/live-token; no key on the phone.
+// Wire format: aistudio.google.com/docs/api/live (read 2026-12-05). The setup is locked inside the token from POST /api/live-token; no key on the phone.
 
 // --- audio helpers (pure; tested in live.test.js) ---
 

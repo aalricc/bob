@@ -89,7 +89,7 @@ export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), W
   list.push({
     name: 'image input (base64 JPEG)',
     run: async (p) => ask('spot', { parts: [{ image: photo() }, SAY_OK[0]] })(p),
-    fix: `the image block in toBlock() (backend/proxy/providers/gemini.js) does not match docs/api-notes.md §3`,
+    fix: `the image block in toBlock() (backend/proxy/providers/gemini.js) does not match the API's image block (aistudio.google.com/docs/image-understanding)`,
   });
 
   list.push({

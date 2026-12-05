@@ -26,7 +26,7 @@ export const VOICE = { ttsModel: 'gemini-3.8-flash-tts', voice: 'Kore', style: '
 
 export const API = {
   url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-  revision: '2026-05-20', // sent as the Api-Revision header; '' sends none (docs/api-notes.md)
+  revision: '2026-05-20', // sent as the Api-Revision header; '' sends none
   searchTools: ['google_search', 'url_context'],
   // Schema keywords the API refuses are stripped before sending; BoB still checks them itself.
   dropSchemaKeywords: [],
@@ -42,7 +42,7 @@ export const GUIDE_WAIT_MS = 10000;
 // The limit is multiplied by this, by provider name. Tests use a tiny factor so a cut-off call is quick.
 export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
 
-// Gemini 4 Live (docs/live-notes.md): the voice and conversation layer. It talks in the user's own language and calls
+// Gemini 4 Live (aistudio.google.com/docs/live-api, read 2026-12-05): the voice and conversation layer. It talks in the user's own language and calls
 // BoB's tools for each step, so the grounded manual + RLM pipeline still decides what to point at. MINIMAL thinking keeps
 // replies fast and is the only level where tool scheduling works. The phone connects with a short-lived token, never the key.
 export const LIVE = {
