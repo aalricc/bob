@@ -4,8 +4,10 @@ import { createLive, createPlayer, openMic } from './live/live.js';
 const MAX_SIDE = 1024;
 const MAX_IMAGE = 390000; // /api/bob refuses an image over 400,000 base64 characters
 const SETTLE_MS = 800;
-const YELLOW = '#f5c518';
-const INK = '#ff3b4a';
+const HEADING = { ready: S.whatNeed, done: S.finished, stopped: S.idle, need_photo: S.retakeHeading };
+const YELLOW = '#fdd663'; // Google yellow
+const INK = '#f28b82'; // Google red
+const DARK = '#131314';
 
 // --- pure helpers (exported for tests and the live harness) ---
 
@@ -34,27 +36,34 @@ export function toView(r) {
  * On BoB's picture of the device: a yellow ring round each button to press, numbered 1, 2, 3… when there is more than
  * one (the press order). marks = [[ymin,xmin,ymax,xmax], ...] in 0–1000 of the picture. Draws on top of what is there.
  */
-export function drawMarks(ctx, marks, w, h) {
-  const lw = Math.max(4, Math.min(w, h) / 120);
-  const r = Math.max(14, Math.min(w, h) / 32); // number badge radius
+export function drawMarks(ctx, marks, w, h, scale = 1) { // scale = on-screen px per picture px, so lines stay readable when the picture is shrunk
+  const lw = Math.max(4, Math.min(w, h) / 120, 4 / scale);
+  const r = Math.max(14, Math.min(w, h) / 32, 14 / scale); // number badge radius
+  const edge = 2.5 / scale; // dark casing: yellow alone is 1.6:1 on white
   ctx.save();
   ctx.lineWidth = lw;
   ctx.strokeStyle = YELLOW;
-  ctx.shadowColor = 'rgba(0,0,0,.6)';
-  ctx.shadowBlur = lw;
   marks.forEach(([y0, x0, y1, x1], i) => {
     const [top, left, bottom, right] = [(y0 / 1000) * h, (x0 / 1000) * w, (y1 / 1000) * h, (x1 / 1000) * w];
     const pad = lw * 1.5;
     ctx.beginPath();
     ctx.ellipse((left + right) / 2, (top + bottom) / 2, (right - left) / 2 + pad, (bottom - top) / 2 + pad, 0, 0, Math.PI * 2);
+    ctx.lineWidth = lw + 2 * edge;
+    ctx.strokeStyle = DARK;
     ctx.stroke();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = YELLOW;
+    ctx.stroke(); // the same path, twice: casing then yellow
     if (marks.length < 2) return;
     const bx = Math.max(r, left - r * 0.4), by = Math.max(r, top - r * 0.4);
     ctx.fillStyle = YELLOW;
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#14161a';
+    ctx.lineWidth = edge;
+    ctx.strokeStyle = DARK;
+    ctx.stroke();
+    ctx.fillStyle = '#131314';
     ctx.font = `800 ${Math.round(r * 1.3)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -89,27 +98,26 @@ export function drawArrow(ctx, box, direction, w, h) {
 
   ctx.save();
   ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.strokeStyle = ctx.fillStyle = YELLOW;
-  ctx.shadowColor = 'rgba(0,0,0,.55)';
-  ctx.shadowBlur = lw * 1.5;
-  ctx.lineWidth = lw;
-
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = lw * 1.6;
-  ctx.beginPath();
-  ctx.moveTo(cx, tailY);
-  ctx.lineTo(cx, tipY + s * head);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(cx, tipY);
-  ctx.lineTo(cx - head * 1.3, tipY + s * head * 1.5);
-  ctx.lineTo(cx + head * 1.3, tipY + s * head * 1.5);
-  ctx.closePath();
-  ctx.fill();
+  const arrow = (lineW, color) => {
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.lineWidth = lineW;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = lineW * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, tailY);
+    ctx.lineTo(cx, tipY + s * head);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, tipY);
+    ctx.lineTo(cx - head * 1.3, tipY + s * head * 1.5);
+    ctx.lineTo(cx + head * 1.3, tipY + s * head * 1.5);
+    ctx.closePath();
+    ctx.fill();
+  };
+  arrow(lw + 6, DARK); // dark casing first: yellow alone vanishes on a pale calculator or glare
+  arrow(lw, YELLOW);
   ctx.restore();
   return fromTop ? 'top' : 'bottom';
 }
@@ -160,7 +168,7 @@ function boot() {
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const doneStep = $('done-step'), notSure = $('not-sure'), broken = $('quick-broken');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
-  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
+  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake'), actions = $('actions');
   const player = new Audio();
   const picture = new Image();
   let sessionId = '';
@@ -177,11 +185,15 @@ function boot() {
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
     'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
-    mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge };
+    mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge,
+    'pen-text': S.penShort, 'retake-text': S.retakeShort, 'flip-text': S.flipShort, 'cancel-text': S.cancelShort };
   for (const [id, t] of Object.entries(text)) $(id).textContent = t;
   input.placeholder = S.askPlaceholder;
   input.setAttribute('aria-label', S.askLabel);
   pen.setAttribute('aria-label', S.pen);
+  shutter.setAttribute('aria-label', S.takePhoto);
+  retake.setAttribute('aria-label', S.retake);
+  flip.setAttribute('aria-label', S.flipShort);
   cancelPen.setAttribute('aria-label', S.cancelPen);
   $('judge-head').replaceChildren(...[S.colStage, S.colRoute, S.colModel, S.colStatus, S.colMs, S.colNote]
     .map((t) => Object.assign(document.createElement('th'), { textContent: t })));
@@ -212,7 +224,12 @@ function boot() {
   $('start').addEventListener('click', () => {
     $('start-screen').hidden = true;
     $('run-screen').hidden = false;
-    openCamera({ facingMode: { ideal: 'environment' } }).catch(() => { instruction.textContent = S.noCamera; });
+    $('start-line2').textContent = S.startLine2;
+    openCamera({ facingMode: { ideal: 'environment' } }).catch(() => {
+      $('run-screen').hidden = true;
+      $('start-screen').hidden = false;
+      $('start-line2').textContent = S.noCamera; // Start is the retry
+    });
   });
   // Open a camera, stop the old one, and mirror it when it is a selfie camera. The flip button shows only with 2+ cameras.
   async function openCamera(video_) {
@@ -227,13 +244,14 @@ function boot() {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
     const now = video.srcObject?.getVideoTracks()[0].getSettings().deviceId;
     const next = cams[(cams.findIndex((c) => c.deviceId === now) + 1) % cams.length];
-    await openCamera({ deviceId: { exact: next.deviceId } }).catch(() => { instruction.textContent = S.noCamera; });
+    await openCamera({ deviceId: { exact: next.deviceId } }).catch(() => { instruction.textContent = S.flipFailed; });
     live();
   });
   // Card shape follows the camera (between 3:4 and 16:10), so the whole photo shows and the overlay lines up.
   video.addEventListener('loadedmetadata', () => {
     const r = Math.min(16 / 10, Math.max(3 / 4, video.videoWidth / video.videoHeight));
     card.style.aspectRatio = String(r);
+    shutter.disabled = busy;
   });
 
   // --- pen: draw a red circle on the frozen photo; it is burned into the JPEG ---
@@ -318,6 +336,7 @@ function boot() {
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
     for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake]) b.disabled = on;
+    shutter.disabled = on || !video.videoWidth; // no stream, no shutter
     if (on) {
       instruction.textContent = S.looking;
       stepN.hidden = true;
@@ -333,7 +352,9 @@ function boot() {
 
   function render(view) {
     const step = view.status === 'step';
-    instruction.textContent = step ? view.arrow.label : view.status === 'ready' ? S.whatNeed : S.again;
+    instruction.textContent = step ? view.arrow.label : HEADING[view.status] ?? S.retakeHeading;
+    actions.hidden = !view.canDone;
+    $('ask-send').className = view.canDone ? 'btn btn-dark' : 'btn btn-light'; // Done is the main action while a step is showing
     stepN.hidden = !step;
     stepN.textContent = `${S.stepN} ${view.step.n}`;
     badge.textContent = view.badge;
@@ -353,7 +374,9 @@ function boot() {
   // BoB's picture of the device under the instruction, with this step's buttons circled. Hidden until it is drawn.
   async function showDiagram(url, marks) {
     const box = $('diagram'), c = $('diagram-canvas');
-    if (!url) return void (box.hidden = true);
+    const hide = () => { box.hidden = true; $('run-screen').classList.remove('has-diagram'); };
+    hide(); // never show the last step's picture under this step's instruction
+    if (!url || !marks?.length) return; // an unmarked picture only pushes the Ask box off screen
     try {
       if (picture.dataset.url !== url) {
         picture.src = url;
@@ -364,11 +387,13 @@ function boot() {
       c.height = picture.naturalHeight;
       const ctx = c.getContext('2d');
       ctx.drawImage(picture, 0, 0);
-      drawMarks(ctx, marks, c.width, c.height);
-      c.setAttribute('aria-label', S.diagramAlt);
       box.hidden = false;
+      $('run-screen').classList.add('has-diagram');
+      drawMarks(ctx, marks, c.width, c.height, c.clientWidth / c.width || 1);
+      c.setAttribute('aria-label', S.diagramAlt);
+      box.scrollIntoView({ block: 'nearest' });
     } catch {
-      box.hidden = true; // no picture: the arrow on the photo still shows the step
+      hide(); // no picture: the arrow on the photo still shows the step
     }
   }
 
@@ -419,6 +444,7 @@ function boot() {
     setBusy(true);
     try {
       if (action === 'check_in' || action === 'done') {
+        instruction.textContent = S.holdSteady;
         await live();
         await new Promise((r) => setTimeout(r, SETTLE_MS));
       }
@@ -449,9 +475,12 @@ function boot() {
       return reply;
     } catch {
       setBusy(false);
-      instruction.textContent = S.again;
+      instruction.textContent = S.errorHeading;
+      actions.hidden = true; // the old step's Done is the wrong action now
+      clearOverlay();
       showSays(S.error);
-      live();
+      if (userText) input.value = userText; // keep what they typed; the photo stays, so Ask is the retry
+      if (keepCamera) video.play().catch(() => {});
       return { status: 'error', message: S.error };
     }
   }
@@ -492,6 +521,7 @@ function boot() {
       $('ask').requestSubmit(); // the submit handler decides: a new question, or what is wrong after "I'm not sure"
     };
     rec.onend = () => { mic.textContent = S.mic; };
+    rec.onerror = (e) => showSays(e.error === 'not-allowed' ? S.micBlocked : S.noSpeech);
     mic.textContent = S.listening;
     rec.start();
   }
@@ -570,6 +600,7 @@ function boot() {
       if (recorder) return recorder.stop();
       if (canTalk) {
         try {
+          mic.textContent = S.connecting;
           talk = makeTalk();
           await talk.start();
           video.play().catch(() => {}); // Live watches the camera; the taken photo stays on screen until the next reply
@@ -577,6 +608,7 @@ function boot() {
         } catch {
           talkPlayer?.close();
           talkPlayer = null;
+          mic.textContent = S.mic;
         }
       }
       window.MediaRecorder ? record() : browserListen();
