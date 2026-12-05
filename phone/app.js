@@ -123,22 +123,24 @@ function boot() {
   const $ = (id) => document.getElementById(id);
   const video = $('cam'), still = $('still'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
-  const checkIn = $('check-in'), didntWork = $('didnt-work'), broken = $('quick-broken');
+  const doneStep = $('done-step'), notSure = $('not-sure'), broken = $('quick-broken');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
-  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle');
+  const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake');
   const player = new Audio();
   let sessionId = '';
   let busy = false;
   let soundOn = true;
   let inking = false;
+  let multiCam = false;
   let asked = '';
+  let helping = false; // after "I'm not sure": the next words are the problem, sent as action help
   let lastCalls = [];
   const liveRows = []; // judge rows from Live events; they stay across replies
   let talk = null; // the Gemini Live session while Speak is on
   let talkPlayer = null;
 
   const text = { 'start-title': S.startTitle, 'start-line1': S.startLine1, 'start-line2': S.startLine2, start: S.start, 'what-label': S.whatToDo,
-    'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'check-in': S.checkIn, 'didnt-work': S.didntWork,
+    'says-label': S.bobSays, 'turn-label': S.yourTurn, 'quick-broken': S.broken, 'done-step': S.doneStep, 'not-sure': S.notSure,
     mic: S.mic, 'ask-send': S.send, 'judge-title': S.judge, 'looking-text': S.lookingChip, 'judge-toggle': S.judge };
   for (const [id, t] of Object.entries(text)) $(id).textContent = t;
   input.placeholder = S.askPlaceholder;
@@ -154,7 +156,8 @@ function boot() {
   // --- header toggles ---
   function setSound(on) {
     soundOn = on;
-    soundToggle.textContent = on ? S.soundOn : S.soundOff;
+    soundToggle.setAttribute('aria-label', on ? S.soundOn : S.soundOff);
+    soundToggle.title = on ? S.soundOn : S.soundOff;
     soundToggle.setAttribute('aria-pressed', String(on));
     talkPlayer?.mute(!on); // Live keeps listening; only its voice is muted
     if (!on) {
@@ -173,9 +176,23 @@ function boot() {
   $('start').addEventListener('click', () => {
     $('start-screen').hidden = true;
     $('run-screen').hidden = false;
-    navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then((stream) => { video.srcObject = stream; })
-      .catch(() => { instruction.textContent = S.noCamera; });
+    openCamera({ facingMode: { ideal: 'environment' } }).catch(() => { instruction.textContent = S.noCamera; });
+  });
+  // Open a camera, stop the old one, and mirror it when it is a selfie camera. The flip button shows only with 2+ cameras.
+  async function openCamera(video_) {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: video_, audio: false });
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+    video.srcObject = stream;
+    card.classList.toggle('mirror', stream.getVideoTracks()[0].getSettings().facingMode === 'user');
+    multiCam = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').length > 1;
+    flip.hidden = !multiCam || inking;
+  }
+  flip.addEventListener('click', async () => {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const now = video.srcObject?.getVideoTracks()[0].getSettings().deviceId;
+    const next = cams[(cams.findIndex((c) => c.deviceId === now) + 1) % cams.length];
+    await openCamera({ deviceId: { exact: next.deviceId } }).catch(() => { instruction.textContent = S.noCamera; });
+    live();
   });
   // Card shape follows the camera (between 3:4 and 16:10), so the whole photo shows and the overlay lines up.
   video.addEventListener('loadedmetadata', () => {
@@ -189,6 +206,7 @@ function boot() {
     card.classList.toggle('inking', on);
     cancelPen.hidden = !on;
     pen.hidden = on;
+    flip.hidden = on || !multiCam;
     if (on) {
       video.pause();
       ink.width = video.videoWidth || ink.clientWidth;
@@ -198,13 +216,25 @@ function boot() {
     }
   }
   pen.addEventListener('click', () => setInking(true));
-  cancelPen.addEventListener('click', () => { setInking(false); clearInk(); live(); });
+  cancelPen.addEventListener('click', () => { setInking(false); clearInk(); if (still.hidden) live(); }); // a taken photo stays
+  // Camera button: freeze the view to a photo, then circle it or ask; Retake goes back to the live camera.
+  shutter.addEventListener('click', () => {
+    video.pause();
+    freeze();
+    instruction.textContent = S.photoTaken;
+  });
+  retake.addEventListener('click', () => {
+    live();
+    instruction.textContent = S.idle;
+  });
+  setPhase();
 
   // Pointer position → photo pixels, through the same object-fit: contain the canvas uses.
   function toPhoto(e) {
     const r = ink.getBoundingClientRect();
     const k = Math.min(r.width / ink.width, r.height / ink.height);
-    return [(e.clientX - r.left - (r.width - ink.width * k) / 2) / k, (e.clientY - r.top - (r.height - ink.height * k) / 2) / k];
+    const x = (e.clientX - r.left - (r.width - ink.width * k) / 2) / k;
+    return [card.classList.contains('mirror') ? ink.width - x : x, (e.clientY - r.top - (r.height - ink.height * k) / 2) / k];
   }
   ink.addEventListener('pointerdown', (e) => {
     if (!inking) return;
@@ -231,12 +261,18 @@ function boot() {
     still.height = video.videoHeight;
     if (still.width) still.getContext('2d').drawImage(video, 0, 0);
     still.hidden = false;
+    setPhase();
+  }
+  // Camera phase until a photo is taken; then photo phase (retake / circle / ask) until the camera goes live again.
+  function setPhase() {
+    $('run-screen').dataset.phase = still.hidden ? 'camera' : 'photo';
   }
   function live() {
     clearOverlay();
     clearInk();
     label.hidden = true;
     still.hidden = true;
+    setPhase();
     return video.play().catch(() => {});
   }
 
@@ -245,7 +281,7 @@ function boot() {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
-    for (const b of [send, mic, checkIn, didntWork, broken, pen]) b.disabled = on;
+    for (const b of [send, mic, doneStep, notSure, broken, pen, flip, shutter, retake]) b.disabled = on;
     if (on) {
       instruction.textContent = S.looking;
       stepN.hidden = true;
@@ -261,19 +297,20 @@ function boot() {
 
   function render(view) {
     const step = view.status === 'step';
-    instruction.textContent = step ? view.arrow.label : S.again;
+    instruction.textContent = step ? view.arrow.label : view.status === 'ready' ? S.idle : S.again;
     stepN.hidden = !step;
     stepN.textContent = `${S.stepN} ${view.step.n}`;
     badge.textContent = view.badge;
     showSays(view.says);
     broken.hidden = step;
-    checkIn.hidden = didntWork.hidden = !view.canDone;
+    doneStep.hidden = notSure.hidden = !view.canDone;
     label.hidden = !(step && view.arrow.box.length);
     label.textContent = view.arrow.label;
     overlay.width = video.videoWidth || overlay.clientWidth;
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
     if (view.speak && !talk?.on) speak(view.speak); // during a Live chat, Live says it in the person's language
+    if (view.status === 'ready') input.focus(); // BoB just asked "what do you need help with?"
   }
 
   function renderJudge(view) {
@@ -312,10 +349,11 @@ function boot() {
   // Returns the /api/bob reply, so Live's tools can answer with it. keepCamera: Live keeps the camera running.
   async function call(action, userText, { keepCamera = false } = {}) {
     if (busy) return { status: 'busy', message: 'Still working on the last request.' };
-    if (action === 'ask') asked = userText || '';
+    if (action === 'ask' || action === 'help') asked = userText || '';
+    if (action !== 'help') helping = false;
     setBusy(true);
     try {
-      if (action === 'check_in') {
+      if (action === 'check_in' || action === 'done') {
         await live();
         await new Promise((r) => setTimeout(r, SETTLE_MS));
       }
@@ -356,11 +394,22 @@ function boot() {
     e.preventDefault();
     const t = input.value.trim();
     input.value = '';
+    // After "I'm not sure", what they type or say is the problem, not a new question.
+    if (helping && t) {
+      helping = false;
+      return void call('help', t);
+    }
     call('ask', t);
   });
   broken.addEventListener('click', () => call('ask', S.broken));
-  didntWork.addEventListener('click', () => call('ask', S.didntWork));
-  checkIn.addEventListener('click', () => call('check_in'));
+  doneStep.addEventListener('click', () => call('done'));
+  // "I'm not sure": BoB listens for what is wrong (Live if it is on or can start, else the text box and mic).
+  notSure.addEventListener('click', () => {
+    helping = true;
+    showSays(S.tellMe);
+    input.focus();
+    if (!talk?.on) mic.click();
+  });
 
   // Mic: record → POST /api/listen → {text} → ask. Web Speech recognition if that fails.
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -371,7 +420,10 @@ function boot() {
     const rec = new Rec();
     rec.lang = navigator.language || 'en-US';
     rec.interimResults = false;
-    rec.onresult = (e) => call('ask', e.results[0][0].transcript.trim());
+    rec.onresult = (e) => {
+      input.value = e.results[0][0].transcript.trim();
+      $('ask').requestSubmit(); // the submit handler decides: a new question, or what is wrong after "I'm not sure"
+    };
     rec.onend = () => { mic.textContent = S.mic; };
     mic.textContent = S.listening;
     rec.start();
@@ -431,8 +483,9 @@ function boot() {
       frame: () => (video.paused ? '' : grabFrame(video, null, 640)), // from the live video, not the frozen photo on screen
       tools: {
         next_step: ({ question }) => call('ask', clip(question), { keepCamera: true }),
+        done: () => call('done', '', { keepCamera: true }),
         check_in: () => call('check_in', '', { keepCamera: true }),
-        didnt_work: ({ what_happened }) => call('ask', clip(`that didn't work: ${what_happened ?? ''}`), { keepCamera: true }),
+        didnt_work: ({ what_happened }) => call('help', clip(what_happened ?? ''), { keepCamera: true }),
       },
       ui: {
         heard: (t) => { asked = t; showSays($('says-text').textContent); },

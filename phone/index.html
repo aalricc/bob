@@ -14,7 +14,7 @@
   <header class="top">
     <div class="wordmark" aria-label="BoB">B<span class="ring" aria-hidden="true"></span>B</div>
     <div class="toggles">
-      <button id="sound-toggle" class="pill" data-testid="sound-toggle" type="button" aria-pressed="true"></button>
+      <button id="sound-toggle" class="pill" data-testid="sound-toggle" type="button" aria-pressed="true"><svg class="on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><svg class="off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6m0-6-5 6"/></svg></button>
       <button id="judge-toggle" class="pill" data-testid="judge-toggle" type="button" aria-pressed="false"></button>
     </div>
   </header>
@@ -31,7 +31,7 @@
       <button id="start" class="btn btn-light btn-block" data-testid="start" type="button"></button>
     </section>
 
-    <section id="run-screen" class="screen" hidden>
+    <section id="run-screen" class="screen" data-phase="camera" hidden>
       <div id="cam-card" class="card cam">
         <video id="cam" autoplay playsinline muted></video>
         <canvas id="still" aria-hidden="true" hidden></canvas>
@@ -45,6 +45,13 @@
         <button id="pen" class="round round-right" data-testid="pen" type="button">
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 5l4.5 9.5-2 3.5h-5l-2-3.5z M12 5v7 M9.5 18h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12.6" r="1.1" fill="currentColor"/></svg>
         </button>
+        <button id="flip-camera" class="round round-right round-below" type="button" aria-label="Switch camera" title="Switch camera" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
+        </button>
+        <button id="retake" class="round round-right round-below2" data-testid="retake" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></svg>
+        </button>
+        <button id="shutter" class="shutter" data-testid="shutter" type="button"><span aria-hidden="true"></span></button>
         <p id="looking" class="chip chip-looking" hidden><span class="chip-dot"></span><span id="looking-text"></span></p>
         <p id="badge" class="chip chip-badge badge" data-testid="badge"></p>
       </div>
@@ -68,8 +75,8 @@
       <p id="turn-label" class="label"></p>
       <div class="stack">
         <button id="quick-broken" class="btn btn-dark btn-block btn-left" data-testid="quick-broken" type="button"></button>
-        <button id="check-in" class="btn btn-dark btn-block btn-left" data-testid="check-in" type="button" hidden></button>
-        <button id="didnt-work" class="btn btn-dark btn-block btn-left" data-testid="didnt-work" type="button" hidden></button>
+        <button id="done-step" class="btn btn-dark btn-block btn-left" data-testid="done" type="button" hidden></button>
+        <button id="not-sure" class="btn btn-dark btn-block btn-left" data-testid="not-sure" type="button" hidden></button>
         <form id="ask" class="stack">
           <input id="ask-input" class="input" data-testid="ask-input" type="text" maxlength="300" autocomplete="off">
           <div class="row">

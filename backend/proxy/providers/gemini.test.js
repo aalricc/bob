@@ -36,3 +36,15 @@ test('speak returns the WAV bytes from the audio block', async () => {
   assert.equal(body.model, 'gemini-3.8-flash-tts');
   assert.deepEqual(body.response_format, { type: 'audio' });
 });
+
+test('designVoice posts a prompted voice with the Singapore description; speak uses the designed id', async () => {
+  const sent = [];
+  const g = createGemini({ apiKey: KEY, fetch: async (url, init) => (sent.push({ url, body: JSON.parse(init.body) }), url.endsWith('/voices') ? { ok: true, status: 200, json: async () => ({ id: 'voice_abc' }) } : ok([{ type: 'audio', data: 'UklGRg==' }])) });
+  assert.equal(await g.designVoice(), 'voice_abc');
+  assert.equal(sent[0].url, 'https://generativelanguage.googleapis.com/v1beta/voices');
+  assert.equal(sent[0].body.voice.type, 'prompted');
+  assert.equal(sent[0].body.voice.language_code, 'en-SG');
+  assert.match(sent[0].body.voice.prompted.input, /Singapore English accent/);
+  await g.speak('Press ON.', { voiceId: 'voice_abc' });
+  assert.deepEqual(sent[1].body.generation_config.speech_config, [{ voice: 'voice_abc' }]);
+});

@@ -2,6 +2,7 @@
 import { createServer as createHttp } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BobError } from './contracts/errors.js';
 import { log } from './contracts/log.js';
 import { createProxy } from './proxy/index.js';
@@ -10,7 +11,7 @@ import { createVoice } from './voice/index.js';
 import { liveSetup } from './live/index.js';
 import { LIVE } from './config/models.js';
 
-const PHONE = new URL('../phone/', import.meta.url).pathname;
+const PHONE = fileURLToPath(new URL('../phone/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const MAX_BODY = 1_000_000;
 
@@ -28,7 +29,7 @@ async function readBody(req, max = MAX_BODY) {
 export function createServer({ provider, guidesDir = 'guides_cache' } = {}) {
   const { callModel } = createProxy({ provider });
   const { handle } = createSessions({ callModel, guidesDir });
-  const voice = createVoice({ provider, callModel });
+  const voice = createVoice({ provider, callModel, guidesDir });
 
   return createHttp(async (req, res) => {
     const json = (status, body) => {
