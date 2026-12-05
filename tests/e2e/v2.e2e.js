@@ -1,6 +1,7 @@
 // E2E with the scripted provider: empty Ask → "what do you need?" → ask → BoB's picture with numbered rings → I'm done →
 // step 2 → I'm stuck (camera + Ask back) → rescue step → I'm done → done.
 // Writes screenshots + run.json to evidence/v2/scripted/. Exits 1 on any failure.
+import { RLM } from '../../backend/config/models.js';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,9 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from '../../backend/server.js';
 import { createScripted } from '../fixtures/scripted-provider.js';
+
+RLM.inlineChars = 0; // the script answers the REPL loop one step at a time
+RLM.ahead = 0;
 
 const OUT = new URL('../../evidence/v2/scripted/', import.meta.url).pathname;
 const GUIDE = Array.from({ length: 300 }, (_, i) => `${i + 1}. Line ${i + 1} of the guide.`).join('\n');

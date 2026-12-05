@@ -11,7 +11,8 @@ import { createScripted } from '../../tests/fixtures/scripted-provider.js';
 import { createSessions } from './index.js';
 import { RLM } from '../config/models.js';
 
-RLM.inlineChars = 0; // these tests script the REPL loop; the one-call path has its own test in rlmenv
+RLM.inlineChars = 0;
+RLM.ahead = 0; // these tests script the REPL loop one step at a time; the one-call path and the written-ahead steps have their own tests
 
 const IMG = 'AAAA';
 const SPOT = { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', look: 'black body, blue 2nd key, no edition text', identified: true };
@@ -205,6 +206,29 @@ test('"I\'m stuck" sends what the person said to rescue; "I\'m done" reuses the 
   assert.equal(c.status, 'step');
   assert.ok(JSON.stringify(provider.calls.at(-1).parts).includes(IMG), 'the last photo goes to slice');
   assert.equal((await handle({ action: 'done' })).status, 'need_photo', 'a new session with no photo yet');
+});
+
+test('the next steps are written while step 1 is on screen, so "I\'m done" makes no model call', async () => {
+  RLM.ahead = 2;
+  try {
+    const { provider, handle } = await setup({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, slice: [final(1), final(2), final(3), final(4)], rescue: final(2, 'Fixed.') });
+    const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
+    assert.equal(a.step_number, 1);
+    await new Promise((r) => setTimeout(r, 150)); // the background steps 2 and 3
+    const slices = () => provider.calls.filter((c) => c.route === 'slice').length;
+    assert.equal(slices(), 3, 'step 1 plus two written ahead');
+    const b = await handle({ action: 'done', session_id: a.session_id });
+    assert.equal(b.step_number, 2);
+    assert.ok(b.trace.some((t) => /written ahead/.test(t.note)));
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(slices(), 4, 'one more is written to keep two ahead');
+    const c = await handle({ action: 'done', session_id: a.session_id });
+    assert.equal(c.step_number, 3);
+    const h = await handle({ action: 'help', image: IMG, user_text: 'wrong key', session_id: a.session_id });
+    assert.equal(h.status, 'step');
+  } finally {
+    RLM.ahead = 0;
+  }
 });
 
 test('an Ask with no words names the device, starts the guide search, and gives no step', async () => {

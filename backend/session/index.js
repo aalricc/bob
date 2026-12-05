@@ -1,6 +1,6 @@
 // The whole BoB flow (spec §4.3): one handle(body) per tap, an in-memory session per session_id.
 import { randomUUID } from 'node:crypto';
-import { DIAGRAM, GUIDE_WAIT_MS } from '../config/models.js';
+import { DIAGRAM, GUIDE_WAIT_MS, RLM } from '../config/models.js';
 import { BobError } from '../contracts/errors.js';
 import { bobBody, reply } from '../contracts/common.js';
 import { log } from '../contracts/log.js';
@@ -21,12 +21,40 @@ const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; us
 const READING = { text: '', badge: 'Reading your device', source_url: '', fallback: true, pending: true };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 
-export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, diagramWaitMs = DIAGRAM.waitMs, draw }) {
+export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, diagramWaitMs = DIAGRAM.waitMs, draw, speak }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
   const drawing = new Map(); // device_id → the one picture being drawn for it; gone once it is saved or has failed
   const drawFails = new Map(); // device_id → { tries, why }: a failed picture is tried again on the next tap, up to MAX_DRAWS
   const MAX_DRAWS = 3;
+
+  // The audio for a line is made in the background too, so it is ready when the phone asks for it.
+  const warm = (text) => text && speak?.(text).catch(() => {});
+
+  // The next steps are written (RLM.ahead of them, so "I'm done" is a lookup) as if the person does each step as told. The chain is for the step on screen: any other
+  // route (a new goal, help, the person going back) throws it away and starts again from the new step.
+  function aheadFrom(s, restart) {
+    if (restart) {
+      s.ahead = [];
+      s.aheadEnd = Promise.resolve({ history: s.history, cur: s.step });
+    }
+    const bg = { callModel }; // no per-tap trace: the tap that started this has long gone
+    const chain = s.ahead;
+    while (chain.length < RLM.ahead) {
+      const next = s.aheadEnd.then(async ({ history, cur }) => {
+        if (cur.finished) throw new Error('already finished');
+        if (s.ahead !== chain) throw new Error('replaced');
+        const session = { ...s, history: [...history, cur] };
+        const out = await sliceStage.run({ session, image: s.image, screen_state: 'unknown: the photo was taken before the steps already done; assume they were done as told' }, bg);
+        warm(out.step.instruction_text);
+        const { step_number: number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys = [], finished } = out.step;
+        return { out, history: session.history, cur: { number, instruction_text, target_box, arrow_direction, expected_result, source_badge, keys, finished } };
+      });
+      next.catch(() => {}); // nobody may be waiting; a failure only means the tap writes the step itself
+      s.aheadEnd = next;
+      chain.push(next);
+    }
+  }
 
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
@@ -34,7 +62,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
-      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', look: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
+      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', look: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false, ahead: [], aheadEnd: null });
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     }
     const s = sessions.get(id);
@@ -86,20 +114,23 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (!user_text && (action === 'ask' || !s.step)) {
       if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (startSearch(s, ctx), READING);
       Object.assign(s, { step: null, history: [], fails: 0, done: false });
-      await awaitPicture(s, ctx); // "This is X" comes with BoB's picture of it
       const name = s.model.toLowerCase().startsWith(s.make.toLowerCase()) ? s.model : `${s.make} ${s.model}`.trim();
-      return send('ready', { message: `This is ${name || 'your device'}. What do you need help with?` });
+      const message = `This is ${name || 'your device'}. What do you need help with?`;
+      warm(message); // spoken while the picture finishes
+      await awaitPicture(s, ctx); // "This is X" comes with BoB's picture of it
+      return send('ready', { message });
     }
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
     if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
     await awaitPicture(s, ctx);
 
-    const showStep = (out, extra = '') => {
+    const showStep = (out, extra = '', fromAhead = false) => {
       const step = out.step;
       if (step.finished && s.history.length) {
         s.step = null;
         s.done = true;
+        s.ahead = [];
         return send('done', { message: step.instruction_text || 'All done. Nice work!', source_badge: step.source_badge });
       }
       const ruled = checkRules(step.instruction_text);
@@ -110,6 +141,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       }
       const keys = step.keys ?? [];
       s.step = { number: step.step_number, instruction_text: step.instruction_text, target_box: step.target_box, arrow_direction: step.arrow_direction, expected_result: step.expected_result, source_badge: step.source_badge, keys };
+      aheadFrom(s, !fromAhead);
       return send('step', { ...step, message: extra, marks: diagramStage.marksFor(s.diagram, keys) });
     };
     const rescue = async (sees) => {
@@ -131,8 +163,14 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     // "Done, next step": trust the person, skip the photo check, and slice the next step on the fresh photo.
     if (action === 'done' && s.step) {
+      // The next step has usually been written already (aheadFrom): wait for it if it is still being written.
+      const written = body.image ? null : await s.ahead.shift()?.catch(() => null);
       s.history.push(s.step);
       s.fails = 0;
+      if (written) {
+        ctx.trace.push({ stage: 4, route: 'slice', status: 'ok', ms: 0, note: 'written ahead while the last step was being done' });
+        return showStep(written.out, '', true);
+      }
       // No new photo came with "I'm done": the one BoB has is from before the steps already done.
       const screen_state = body.image ? '' : 'unknown: the photo was taken before the steps already done; assume they were done as told';
       return showStep(await sliceStage.run({ session: s, image, screen_state }, ctx));

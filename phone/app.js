@@ -167,7 +167,6 @@ function boot() {
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
   const soundToggle = $('sound-toggle'), judgeToggle = $('judge-toggle'), flip = $('flip-camera'), shutter = $('shutter'), retake = $('retake'), actions = $('actions');
   const player = new Audio();
-  const voiceCache = new Map(); // text → audio URL: Previous / Next and repeated lines are not paid for twice
   const picture = new Image();
   let sessionId = '';
   let busy = false;
@@ -499,28 +498,37 @@ function boot() {
 
   // Always BoB's one Gemini voice: a failed call is tried once more, then the text just stays on screen. The browser
   // voice is used only when the server has no voice at all (404), so the voice never switches mid-session.
+  const voiceLoads = new Map(); // text → promise of its audio URL ('' = the server has no voice, null = it failed)
+  function loadVoice(text) {
+    if (!voiceLoads.has(text)) {
+      voiceLoads.set(text, (async () => {
+        for (let tries = 0; tries < 2; tries++) {
+          try {
+            const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+            if (res.status === 404) return '';
+            if (!res.ok) throw new Error(res.status);
+            return URL.createObjectURL(await res.blob()); // shortcut: kept for the page's life; a guide is a few dozen short lines
+          } catch {}
+        }
+        voiceLoads.delete(text); // a failure is not remembered: the next time asks again
+        return null;
+      })());
+    }
+    return voiceLoads.get(text);
+  }
+  // The words and the voice arrive together: the screen waits (still "Let me look") until the audio is ready, up to 8 s.
+  async function speechReady(text) {
+    if (soundOn && text) await Promise.race([loadVoice(text), new Promise((r) => setTimeout(r, 8000))]);
+  }
   async function speak(text) {
     if (!soundOn) return;
     player.pause();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    if (voiceCache.has(text)) {
-      player.src = voiceCache.get(text);
-      return void player.play().catch(() => {});
-    }
-    for (let tries = 0; tries < 2; tries++) {
-      try {
-        const res = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-        if (res.status === 404) {
-          if (soundOn && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-          return;
-        }
-        if (!res.ok) throw new Error(res.status);
-        player.src = URL.createObjectURL(await res.blob());
-        voiceCache.set(text, player.src); // shortcut: kept for the page's life; a guide is a few dozen short lines
-        if (soundOn) await player.play().catch(() => {}); // a blocked autoplay is not a reason to call TTS again
-        return;
-      } catch {}
-    }
+    const url = await loadVoice(text);
+    if (url) {
+      player.src = url;
+      if (soundOn) await player.play().catch(() => {}); // a blocked autoplay is not a reason to call TTS again
+    } else if (url === '' && soundOn && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   }
 
   // --- the one request ---
@@ -551,6 +559,7 @@ function boot() {
       const reply = await res.json();
       if (!res.ok || !reply.status) throw new Error(reply.message || res.status);
       if (reply.session_id) sessionId = reply.session_id;
+      await speechReady(toView(reply).speak); // the words and the voice appear together
       setBusy(false);
       let view = toView(reply);
       if (reply.status === 'need_photo' && mode === 'stuck') { // still stuck: retake and tell BoB again
@@ -657,6 +666,22 @@ function boot() {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recorder = null;
   let dropRecording = false;
+  let listening = null; // { stop, cancel } while the mic is open
+
+  // While the mic is open the bottom row is Cancel / Stop (square); otherwise Speak / Ask.
+  function setListening(now) {
+    listening = now;
+    $('ask').classList.toggle('listening', !!now);
+    mic.textContent = now ? S.stopSpeaking : S.mic;
+    send.textContent = now ? S.cancel : S.send;
+    input.placeholder = now ? S.listeningHint : S.askPlaceholder;
+  }
+  // Cancel throws the recording away; it is never sent.
+  send.addEventListener('click', (e) => {
+    if (!listening) return;
+    e.preventDefault();
+    listening.cancel();
+  });
 
   function browserListen() {
     if (!Rec) return void showSays(S.error);
@@ -668,14 +693,13 @@ function boot() {
       if (!input.value) return void showSays(S.sayAgain); // they spoke: never treat silence as an empty Ask
       $('ask').requestSubmit(); // the submit handler decides: a new question, or what is wrong after "I'm not sure"
     };
-    rec.onend = () => { mic.textContent = S.mic; };
+    rec.onend = () => setListening(null);
     rec.onerror = (e) => showSays(e.error === 'not-allowed' ? S.micBlocked : S.noSpeech);
-    mic.textContent = S.listening;
+    setListening({ stop: () => rec.stop(), cancel: () => rec.abort() });
     rec.start();
   }
 
   async function heard(blob) {
-    mic.textContent = S.mic;
     try {
       const res = await fetch('/api/listen', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
       const { text } = await res.json();
@@ -703,18 +727,19 @@ function boot() {
       const type = recorder.mimeType;
       recorder = null;
       clearTimeout(cap);
-      if (dropRecording) return void (dropRecording = false, mic.textContent = S.mic);
+      setListening(null);
+      if (dropRecording) return void (dropRecording = false);
       heard(new Blob(chunks, { type }));
     };
     const cap = setTimeout(() => recorder?.stop(), 15000); // one question, not a monologue
     recorder.start();
-    mic.textContent = S.recording;
+    setListening({ stop: () => recorder?.stop(), cancel: () => { dropRecording = true; recorder?.stop(); } });
   }
 
-  // Speak: BoB listens only after a tap, until the second tap (or 15 s).
+  // Speak: BoB listens only after a tap, until Stop (or 15 s). Cancel drops it.
   if (window.MediaRecorder || Rec) {
     mic.addEventListener('click', () => {
-      if (recorder) return recorder.stop();
+      if (listening) return listening.stop();
       window.MediaRecorder ? record() : browserListen();
     });
   } else mic.hidden = true;

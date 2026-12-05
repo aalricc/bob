@@ -27,8 +27,8 @@ async function readBody(req, max = MAX_BODY) {
 
 export function createServer({ provider, guidesDir = 'guides_cache', voiceId = process.env.BOB_VOICE_ID ?? '' } = {}) {
   const { callModel } = createProxy({ provider });
-  const { handle } = createSessions({ callModel, guidesDir, draw: provider.draw });
   const voice = createVoice({ provider, callModel, guidesDir, pinned: voiceId.trim() });
+  const { handle } = createSessions({ callModel, guidesDir, draw: provider.draw, speak: voice && ((text) => voice.speak(text)) });
 
   return createHttp(async (req, res) => {
     const json = (status, body) => {
