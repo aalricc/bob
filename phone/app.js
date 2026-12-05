@@ -81,7 +81,8 @@ export function grabFrame(video) {
 
 // --- app ---
 
-if (typeof document !== 'undefined') boot();
+// Boot only on the BoB page itself, so node tests and the live harness can import the helpers.
+if (typeof document !== 'undefined' && document.getElementById('cam')) boot();
 
 function boot() {
   const $ = (id) => document.getElementById(id);

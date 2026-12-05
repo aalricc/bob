@@ -3,3 +3,4 @@ CLAUDE.md
 .env
 node_modules/
 guides_cache/
+.DS_Store

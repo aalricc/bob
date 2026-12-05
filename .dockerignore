@@ -1,0 +1,9 @@
+.env
+.git
+.coord
+node_modules
+guides_cache
+evidence
+tests
+docs
+*.test.js

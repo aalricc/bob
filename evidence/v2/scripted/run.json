@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T01:57:32.079Z",
+  "started": "2026-12-05T02:04:02.414Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -23,7 +23,7 @@
           "model": "gemini-4-hydrogen",
           "level": "low",
           "status": "ok",
-          "ms": 1,
+          "ms": 0,
           "note": ""
         },
         {
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "session_id": "1d5fa13c-5f03-4779-918e-cff9d258dd91",
+      "session_id": "c74f63ef-e865-46bd-a375-aa8c66d8d8d1",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -127,5 +127,5 @@
     "speak"
   ],
   "result": "pass",
-  "finished": "2026-12-05T01:57:34.222Z"
+  "finished": "2026-12-05T02:04:04.592Z"
 }
