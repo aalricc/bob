@@ -1,6 +1,9 @@
 // npm run check: try every model, level, tool and input BoB uses against the real key.
 // Prints OK, or FAILED + FIX: with the one line to change in backend/config/models.js. Ends with ALL OK, or exits 1.
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { make as makeDiagram } from '../backend/diagram/index.js';
 import { pathToFileURL } from 'node:url';
 import { API, DIAGRAM, LIVE, MODELS, ROUTES, VOICE } from '../backend/config/models.js';
 import { bool, obj, str } from '../backend/contracts/common.js';
@@ -136,8 +139,10 @@ export function checks({ photo = () => readFileSync(PHOTO).toString('base64'), W
     name: `diagram: ${DIAGRAM.model} draws the device (optional: without it steps keep the arrow on the photo)`,
     optional: true,
     run: async (p) => {
-      const picture = await p.draw({ prompt: 'Draw a clean flat front view of this device on a white background.', image: photo() });
-      if (!picture?.length) throw new Error('no image came back');
+      // Draw, then find the buttons on the drawing: the same two calls BoB makes, written to a throwaway folder.
+      const guidesDir = mkdtempSync(join(tmpdir(), 'bob-check-'));
+      const { keys } = await makeDiagram({ device_id: 'check_device', make: '', model: 'device in the photo', image: photo() }, { draw: p.draw, callModel: createProxy({ provider: p }).callModel, guidesDir });
+      if (!keys.length) throw new Error('a picture came back, but no buttons were found on it');
     },
     fix: `model: '<an image model your key can use>'   (DIAGRAM in ${CONFIG})`,
   });

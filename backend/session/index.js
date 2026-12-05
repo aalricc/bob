@@ -24,7 +24,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, draw }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
-  // device_id → the one picture being drawn for it. shortcut: a failed drawing stays here, so it is not retried until a restart (each try costs credits)
+  // device_id → the one picture being drawn for it; gone once saved, so deleting the files redraws it.
+  // shortcut: a failed drawing stays here, so it is not retried until a restart (each try costs credits)
   const drawing = new Map();
 
   async function handle(body) {
@@ -89,6 +90,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
     if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
+    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id); // it may have finished during the guide wait
 
     const showStep = (out, extra = '') => {
       const step = out.step;
@@ -165,7 +167,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   function startDrawing(s, image, ctx) {
     if (!draw || drawing.has(s.device_id)) return;
     const job = diagramStage.make({ device_id: s.device_id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
-    job.catch((e) => log('diagram', 5, `${s.device_id}: drawing failed (${e.code ?? e.message}); steps keep the arrow on the photo`));
+    job.then(() => drawing.delete(s.device_id), (e) => log('diagram', 5, `${s.device_id}: drawing failed (${e.code ?? e.message}); steps keep the arrow on the photo`));
     drawing.set(s.device_id, job);
   }
 

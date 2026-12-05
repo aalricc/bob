@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProxy } from '../proxy/index.js';
@@ -252,4 +252,9 @@ test('device picture: drawn once in the background after spot, then each step ci
 
   await handle({ action: 'ask', image: IMG, user_text: 'again' }); // a new session, same device
   assert.equal(provider.calls.filter((c) => c.route === 'draw').length, 1, 'drawn once per device');
+
+  await writeFile(join(guidesDir, 'ti_84_plus_ce.keys.json'), '{half a fi'); // a broken file never breaks a tap
+  assert.equal((await handle({ action: 'ask', image: IMG, user_text: 'again' })).status, 'step');
+  await drawing.get('ti_84_plus_ce');
+  assert.equal(provider.calls.filter((c) => c.route === 'draw').length, 2, 'a missing or broken picture is redrawn, no restart needed');
 });

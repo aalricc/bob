@@ -26,14 +26,10 @@ id: a short unique name, only a-z, 0-9 and _ (for example enter, second, alpha, 
 label: the main text printed on it; if a small label is printed above it, add it after a slash ("x⁻¹ / MATRIX").
 box: [ymin, xmin, ymax, xmax] in thousandths (0-1000) of this image, tight around that one button.`;
 
-/** The saved picture's keys, or null if this device has no picture yet. */
+/** The saved picture's keys, or null if this device has no usable picture: the picture is optional, never an error. */
 export async function getDiagram(dir, id) {
-  try {
-    return { keys: JSON.parse(await readFile(keysPath(dir, id), 'utf8')).keys };
-  } catch (e) {
-    if (e.code === 'ENOENT') return null;
-    throw e;
-  }
+  const saved = await readFile(keysPath(dir, id), 'utf8').then(JSON.parse).catch(() => null);
+  return Array.isArray(saved?.keys) ? { keys: saved.keys } : null;
 }
 
 export const readImage = (dir, id) => readFile(imagePath(dir, id)).catch(() => null);

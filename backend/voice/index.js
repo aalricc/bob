@@ -33,10 +33,13 @@ export function createVoice({ provider, callModel, guidesDir, voice = VOICE, pin
 
   return {
     async speak(text) {
-      voiceId ??= designed().catch((e) => {
-        log('speak', 5, `voice design failed (${e.code ?? e.message}); using ${voice.voice}`);
-        return ''; // keep the fallback for this run; a restart tries again
-      });
+      voiceId ??= designed().then(
+        (id) => (log('speak', 5, `voice in use: ${id || voice.voice}`), id),
+        (e) => {
+          log('speak', 5, `voice design failed (${e.code ?? e.message}); using ${voice.voice}`);
+          return ''; // keep the fallback for this run; a restart tries again
+        },
+      );
       return provider.speak(text, { voiceId: await voiceId });
     },
     async listen(audio, type) {
