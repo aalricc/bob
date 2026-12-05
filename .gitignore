@@ -1,1 +1,5 @@
 CLAUDE.md
+.coord/
+.env
+node_modules/
+guides_cache/

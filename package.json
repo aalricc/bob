@@ -1,0 +1,19 @@
+{
+  "name": "bob",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/start.js",
+    "phone": "node scripts/start.js --tunnel",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"backend/**/*.test.js\" \"phone/**/*.test.js\" \"tests/unit/**/*.test.js\" \"scripts/**/*.test.js\"",
+    "test:e2e": "node tests/e2e/v2.e2e.js",
+    "check": "node scripts/check.js",
+    "live": "node tests/live/v2.live.js"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}

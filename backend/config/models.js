@@ -1,0 +1,63 @@
+// THE one config file: every model id, level, limit and cap lives here and nowhere else.
+import { BobError } from '../contracts/errors.js';
+
+export const MODELS = {
+  hydrogen: 'gemini-4-hydrogen',
+  neon: 'gemini-4-neon',
+};
+
+// route: [modelKey, level]
+export const ROUTES = {
+  spot: ['hydrogen', 'low'],
+  fetch: ['neon', 'low'], // search + url_context
+  'fetch.video': ['neon', 'low'], // YouTube tier
+  slice: ['hydrogen', 'medium'], // RLM root, stages 4+5
+  'rlm.sub': ['hydrogen', 'low'], // llm_query() sub-calls from the REPL
+  verify: ['hydrogen', 'medium'],
+  rescue: ['neon', 'high'], // RLM root, stage 7
+};
+
+export const API = {
+  url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+  revision: '', // sent as the Api-Revision header when not ''
+  searchTools: ['google_search', 'url_context'],
+  // Schema keywords the API refuses are stripped before sending; BoB still checks them itself.
+  dropSchemaKeywords: [],
+  video: true, // false turns off guide tier 2 (YouTube) if `npm run check` says video input is refused
+};
+
+// How long one call may take before the proxy gives up and tries once more. Doubled for a search call.
+export const CALL_LIMIT_MS = { low: 30000, medium: 45000, high: 90000 };
+// Per-route override: one manual extraction is slow, and it runs once per device.
+export const ROUTE_LIMIT_MS = { fetch: 180000, 'fetch.video': 180000 };
+// The limit is multiplied by this, by provider name. Tests use a tiny factor so a cut-off call is quick.
+export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
+
+// MIT RLM caps (backend/rlmenv).
+export const RLM = {
+  maxIters: { slice: 4, rescue: 6 },
+  replMs: 3000,
+  outputChars: 4000,
+  maxSubCalls: 3,
+  headings: 60,
+  guideChars: 120000, // stage 3 cap on saved guide text
+};
+
+const LEVELS = {
+  neon: ['low', 'medium', 'high', 'xhigh'],
+  hydrogen: ['low', 'medium', 'high', 'xhigh'],
+};
+
+export function checkRoutes(routes) {
+  for (const [route, [key, level]] of Object.entries(routes)) {
+    if (!MODELS[key] || !LEVELS[key]?.includes(level)) {
+      throw new BobError(
+        'bad_request',
+        `route "${route}" uses model "${key}" with level "${level}", which is not allowed. Fix it in backend/config/models.js.`,
+        { component: 'config', stage: 1 },
+      );
+    }
+  }
+}
+
+checkRoutes(ROUTES);
