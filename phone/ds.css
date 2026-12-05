@@ -60,7 +60,6 @@ p, h1, h2 { margin: 0; }
 .corners { position: absolute; inset: 14px; pointer-events: none; --c: rgba(255, 255, 255, .85);
   background:
     linear-gradient(var(--c), var(--c)) top left / 22px 2px, linear-gradient(var(--c), var(--c)) top left / 2px 22px,
-    linear-gradient(var(--c), var(--c)) top right / 22px 2px, linear-gradient(var(--c), var(--c)) top right / 2px 22px,
     linear-gradient(var(--c), var(--c)) bottom left / 22px 2px, linear-gradient(var(--c), var(--c)) bottom left / 2px 22px,
     linear-gradient(var(--c), var(--c)) bottom right / 22px 2px, linear-gradient(var(--c), var(--c)) bottom right / 2px 22px;
   background-repeat: no-repeat; }
@@ -92,6 +91,19 @@ p, h1, h2 { margin: 0; }
 @media (orientation: landscape) and (max-height: 500px) { .cam { max-height: 62vh; } }
 [data-phase="photo"] :is(#shutter, #flip-camera) { display: none; }
 [data-phase="photo"] .corners { display: none; } /* the viewfinder corners collided with the buttons */
+/* ready: "This is X. What do you need help with?" with BoB's picture on top and the Ask box.
+   guide: the picture with numbered rings (the photo + arrow if there is no picture), the step, I'm done / I'm stuck, and
+   previous / next step. stuck-camera: take a photo of where they are stuck. stuck-photo: retake, circle, Speak / Ask. */
+#step-nav, #back-step { display: none; }
+:is([data-phase="guide"], [data-phase="ready"]) #step-nav { display: flex; }
+[data-phase^="stuck"] #back-step { display: block; }
+.screen:not(:is([data-phase="guide"], [data-phase="ready"])) #diagram,
+:is([data-phase="guide"], [data-phase="ready"]).has-picture:not(.no-marks) #cam-card { display: none; }
+[data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
+[data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
+[data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }
+[data-phase="stuck-camera"] :is(#ask, #pen, #retake, .chip-badge) { display: none; }
+[data-phase="stuck-photo"] :is(#shutter, #flip-camera) { display: none; }
 .cam.inking .chip-label { display: none; }
 
 /* What to do */
@@ -101,9 +113,14 @@ p, h1, h2 { margin: 0; }
 /* BoB says */
 .diagram { padding: 10px; background: #fff; display: grid; place-items: center; scroll-margin-bottom: 90px; }
 .diagram canvas { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; }
-#run-screen.has-diagram .cam { max-height: 30vh; } /* photo and picture both fit above the Done bar */
 .says { padding: 16px; border: 1px solid var(--line); display: grid; gap: 8px; }
-.asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 15px; }
+.asked { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; min-width: 0; }
+.asked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asked { cursor: pointer; }
+.asked.truncated::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 2px 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.asked.open { align-items: flex-start; }
+.asked.open span { white-space: normal; overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
+.asked.open.truncated::after { margin-top: 6px; transform: rotate(-135deg); }
 .says-text { font-size: 17px; }
 .says-text:empty { display: none; }
 
@@ -139,25 +156,18 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 #run-screen > *, .side > * { flex: none; }
 .side { display: contents; } /* phone: the wrapper vanishes; laptop: it becomes the right-hand column */
 #run-screen > #cam-card { flex: 1 1 0; min-height: 96px; align-self: center; max-width: 100%; }
-#run-screen.has-diagram .cam { max-height: none; }
 .instruction { font-size: 22px; line-height: 1.2; }
 .step-n { font-size: 13px; margin-bottom: -4px; }
 #says-label, #what-label { display: none; }
 .says { padding: 10px 14px; gap: 4px; }
 .says-text { font-size: 16px; }
 .diagram { padding: 6px; }
-.diagram canvas { max-height: 17dvh; }
 .btn { padding: 12px 16px; border-radius: 999px; }
 .input { padding: 11px 18px; border-radius: 999px; }
 .stack { gap: 8px; }
 .actions { padding: 6px 0 4px; }
 .divider { margin-top: 2px; }
 #judge { flex: none; }
-/* Answer screen: the photo is a thumbnail, so keep only Retake on it and give the room to the step and the picture. */
-#run-screen.has-diagram :is(#pen, .chip-badge) { display: none; }
-#run-screen.has-diagram #retake { top: 12px; }
-#asked { display: none; }
-.diagram canvas { max-height: 15dvh; }
 
 /* Hover and pointer feedback for mouse users */
 .btn:hover, .pill:hover, .round:hover { filter: brightness(1.14); }
@@ -173,7 +183,57 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .side { display: flex; flex-direction: column; gap: 10px; grid-column: 2; min-height: 0; overflow-y: auto; padding-right: 4px; }
   .instruction { font-size: 28px; }
   .says-text { font-size: 17px; }
-  .diagram canvas { max-height: 30dvh; }
-  .actions { background: none; }
+    .actions { background: none; }
   .title { font-size: 48px; }
 }
+.asked svg { flex: none; }
+
+/* The guide flow on one screen. The picture (or the camera) is the hero and takes the height the text and buttons leave.
+   ready: picture + Ask box. guide: picture, step, I'm done / I'm stuck, previous / next. stuck: photo, then Speak / Ask. */
+.actions { display: none; }
+[data-phase="guide"] .actions { display: grid; }
+#run-screen > #diagram { flex: 1 1 0; min-height: 120px; position: relative; }
+#diagram canvas { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); max-width: none; max-height: none; object-fit: contain; }
+#step-nav .btn, #back-step { padding-top: 10px; padding-bottom: 10px; }
+@media (min-width: 800px) {
+  #run-screen > #diagram { grid-column: 1; grid-row: 1; }
+  #run-screen > #cam-card { grid-row: 1; }
+  .side { grid-row: 1; }
+}
+/* Material 3 dark: Circle is the tonal (primary container) button, Retake stays neutral. */
+#pen { background: #0842a0; color: #d3e3fd; border-color: rgba(168, 199, 250, .35); }
+
+/* Cohesion pass: one control height, primary on the right, text buttons for the quiet actions. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.btn, .input { min-height: 48px; }
+#not-sure { order: 1; }
+#done-step { order: 2; }
+.btn-text { background: none; border-color: transparent; color: var(--accent); min-height: 44px; padding: 8px 14px; }
+#step-nav { justify-content: space-between; align-items: center; }
+#start-over { margin-left: auto; color: var(--muted); }
+#step-nav .btn, #back-step { padding-top: 8px; padding-bottom: 8px; }
+#judge-toggle { background: none; border-color: transparent; color: var(--muted); }
+#judge-toggle[aria-pressed="true"] { background: var(--card-2); border-color: var(--edge); color: var(--text); }
+.step-n { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asked { min-height: 44px; }
+.diagram { border-radius: var(--radius-card); }
+.says { border-radius: 16px; }
+.shutter { box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); }
+.judge-card { max-width: 100%; }
+.cam-empty { max-height: 28dvh; }
+@media (max-height: 640px) { .cam-empty { display: none; } }
+@media (min-width: 800px) { .side { padding: 4px 6px 4px 4px; margin: -4px; } }
+/* Short landscape (a phone on its side, a small tablet): the two-column layout too, and tighter text. */
+@media (min-width: 600px) and (max-width: 799px) and (max-height: 500px) {
+  .app { max-width: 1400px; padding-left: 28px; padding-right: 28px; padding-top: 10px; }
+  #run-screen { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); column-gap: 20px; align-content: stretch; height: 100%; min-height: 0; }
+  #run-screen > #cam-card { grid-column: 1; grid-row: 1; align-self: stretch; width: 100%; max-width: none; min-height: 0; aspect-ratio: auto !important; max-height: none !important; }
+  #run-screen > #diagram { grid-column: 1; grid-row: 1; }
+  .side { display: flex; flex-direction: column; gap: 8px; grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; }
+}
+@media (max-height: 500px) {
+  .instruction { font-size: 20px; }
+  .step-n { display: none; }
+  .btn, .input { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+}
+#step-nav { order: 9; }

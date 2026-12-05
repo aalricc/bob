@@ -1,6 +1,6 @@
 // The whole BoB flow (spec §4.3): one handle(body) per tap, an in-memory session per session_id.
 import { randomUUID } from 'node:crypto';
-import { GUIDE_WAIT_MS } from '../config/models.js';
+import { DIAGRAM, GUIDE_WAIT_MS } from '../config/models.js';
 import { BobError } from '../contracts/errors.js';
 import { bobBody, reply } from '../contracts/common.js';
 import { log } from '../contracts/log.js';
@@ -21,27 +21,27 @@ const MAX_SESSIONS = 500; // shortcut: oldest sessions are dropped past this; us
 const READING = { text: '', badge: 'Reading your device', source_url: '', fallback: true, pending: true };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms, null).unref?.());
 
-export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, draw }) {
+export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_MS, diagramWaitMs = DIAGRAM.waitMs, draw }) {
   const sessions = new Map();
   const searching = new Map(); // device_id → the one guide search running for it, shared by every session
-  // device_id → the one picture being drawn for it; gone once saved, so deleting the files redraws it.
-  // shortcut: a failed drawing stays here, so it is not retried until a restart (each try costs credits)
-  const drawing = new Map();
+  const drawing = new Map(); // device_id → the one picture being drawn for it; gone once it is saved or has failed
+  const drawFails = new Map(); // device_id → { tries, why }: a failed picture is tried again on the next tap, up to MAX_DRAWS
+  const MAX_DRAWS = 3;
 
   async function handle(body) {
     const problems = validate(bobBody, body ?? {});
     if (problems.length) throw new BobError('bad_request', problems.join('; '), { component: 'session', stage: 1 });
-    if (body.action !== 'ask' && !body.image) throw new BobError('bad_request', `${body.action} needs an image`, { component: 'session', stage: 6 });
 
     const id = body.session_id && sessions.has(body.session_id) ? body.session_id : randomUUID();
     if (!sessions.has(id)) {
-      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
+      sessions.set(id, { device_id: '', make: '', model: '', screen_state: '', image: '', guide: null, diagram: null, goal: '', step: null, history: [], fails: 0, done: false });
       if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     }
     const s = sessions.get(id);
     const trace = [];
     const ctx = {
       guidesDir,
+      trace,
       callModel: (request, meta = {}) =>
         callModel(request, { ...meta, onTrace: (row) => row.status !== 'running' && trace.push({ stage: row.stage, route: row.route, model: row.model, level: row.level, status: row.status, ms: row.ms, note: row.note }) }),
     };
@@ -57,7 +57,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   }
 
   async function flow(s, body, ctx, send) {
-    const { action, image } = body;
+    const { action } = body;
+    if (body.image) s.image = body.image;
+    const image = s.image; // "I'm done" sends no photo: the last one is reused
     let user_text = (body.user_text ?? '').trim();
 
     // Stage 1: code guardrails, no model.
@@ -84,13 +86,14 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (!user_text && (action === 'ask' || !s.step)) {
       if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (startSearch(s, ctx), READING);
       Object.assign(s, { step: null, history: [], fails: 0, done: false });
+      await awaitPicture(s, ctx); // "This is X" comes with BoB's picture of it
       const name = s.model.toLowerCase().startsWith(s.make.toLowerCase()) ? s.model : `${s.make} ${s.model}`.trim();
       return send('ready', { message: `This is ${name || 'your device'}. What do you need help with?` });
     }
 
     // Gateway: model known? Hot path loads the cached guide with no model call.
     if (!s.guide || s.guide.pending) s.guide = (await getGuide(ctx.guidesDir, s.device_id)) ?? (await searchGuide(s, ctx));
-    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id); // it may have finished during the guide wait
+    await awaitPicture(s, ctx);
 
     const showStep = (out, extra = '') => {
       const step = out.step;
@@ -115,8 +118,13 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
       return showStep(out);
     };
 
-    // "I'm not sure": stage 7 with what the person says is wrong.
-    if (action === 'help' && s.step) return rescue('');
+    // "I'm stuck": stage 7 with what the person says is wrong. On an earlier step (they went back), that step is the one
+    // fixed, and the steps after it are dropped: new ones follow the fix.
+    if (action === 'help' && s.step) {
+      const at = body.at_step;
+      if (at && at <= s.history.length) Object.assign(s, { step: s.history[at - 1], history: s.history.slice(0, at - 1) });
+      return rescue('');
+    }
 
     // Rescue trigger: an active step, and two fails or "that didn't work".
     if (s.step && (s.fails >= 2 || RESCUE_RE.test(user_text))) return rescue('');
@@ -125,7 +133,9 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     if (action === 'done' && s.step) {
       s.history.push(s.step);
       s.fails = 0;
-      return showStep(await sliceStage.run({ session: s, image, screen_state: '' }, ctx));
+      // No new photo came with "I'm done": the one BoB has is from before the steps already done.
+      const screen_state = body.image ? '' : 'unknown: the photo was taken before the steps already done; assume they were done as told';
+      return showStep(await sliceStage.run({ session: s, image, screen_state }, ctx));
     }
 
     if (action === 'check_in' && s.step) {
@@ -165,10 +175,25 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
 
   // Runs with the plain callModel (no per-tap trace): the reply that started it has long gone by the time it finishes.
   function startDrawing(s, image, ctx) {
-    if (!draw || drawing.has(s.device_id)) return;
-    const job = diagramStage.make({ device_id: s.device_id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
-    job.then(() => drawing.delete(s.device_id), (e) => log('diagram', 5, `${s.device_id}: drawing failed (${e.code ?? e.message}); steps keep the arrow on the photo`));
-    drawing.set(s.device_id, job);
+    const id = s.device_id;
+    if (!draw || drawing.has(id) || (drawFails.get(id)?.tries ?? 0) >= MAX_DRAWS) return;
+    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
+    job.then(
+      () => drawFails.delete(id),
+      (e) => {
+        const why = `${e.code ?? 'error'}: ${String(e.detail ?? e.message).slice(0, 200)}`;
+        drawFails.set(id, { tries: (drawFails.get(id)?.tries ?? 0) + 1, why });
+        log('diagram', 5, `${id}: drawing failed (${why}); the next tap tries again, up to ${MAX_DRAWS} times`);
+      },
+    ).finally(() => drawing.delete(id));
+    drawing.set(id, job);
+  }
+
+  // Steps are shown on BoB's picture, so wait for it (it has been drawing since spot), up to diagramWaitMs.
+  async function awaitPicture(s, ctx) {
+    if (!s.diagram && drawing.has(s.device_id)) await Promise.race([drawing.get(s.device_id).catch(() => null), wait(diagramWaitMs)]);
+    s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
+    if (!s.diagram) ctx.trace.push({ stage: 5, route: 'diagram', model: DIAGRAM.model, status: drawing.has(s.device_id) ? 'drawing' : 'failed', note: drawFails.get(s.device_id)?.why ?? 'not drawn yet' });
   }
 
   async function searchGuide(s, ctx) {

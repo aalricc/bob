@@ -22,7 +22,7 @@ Once the device is named, Gemini's image model (Nano Banana) draws a clean front
 | 3. Fetch & Save Guide | Once per device, in order: official manual → YouTube walkthrough → web/forum → `VISUAL_FALLBACK_ONLY`. Saved to `guides_cache/`. | `gemini-4-neon` + Google Search + URL context / low |
 | 4. Slice Guide (MIT RLM) | The guide sits in a Python REPL, never in the prompt. The model writes code to read only the 25–40 lines it needs. | `gemini-4-hydrogen` / medium (sub-calls low) |
 | 5. Point, Show & Speak | The same session returns the step: text, `target_box`, arrow direction, source badge. | `gemini-4-hydrogen` / medium |
-| 6. Try & Check In | You do the step and tap **Check In** (new photo). Worked → next step or done. Failed twice, or "that didn't work" → stage 7. | `gemini-4-hydrogen` / medium |
+| 6. I'm done / I'm stuck | You do the step on the picture and tap **I'm done** → next step or done. **I'm stuck, I need help** brings back the camera and the mic: say or type the problem → stage 7. | `gemini-4-hydrogen` / medium |
 | 7. Smart Rescue | Reads what went wrong plus wider guide slices, and injects a corrective step. | `gemini-4-neon` + RLM / high |
 
 - Nothing runs in the background, and nothing polls.
@@ -121,7 +121,6 @@ gcloud run services logs read $SERVICE_NAME --region $REGION --limit 50
 - **Do NOT run the workshop's `--concurrency 1` step on BoB.** With one instance it makes every judge wait in line, and with more instances it breaks sessions.
 - The workshop's `BADGE_TEXT` revision demo does not apply; any `--update-env-vars` change still makes a new revision the same way.
 - Cloud Run sets `PORT`. BoB listens on `0.0.0.0:$PORT`, serves the phone app on the same https URL (so the camera works), and answers `/healthz`.
-- Gemini Live runs from the phone straight to Google with a one-use token from `/api/live-token`, so Cloud Run carries no WebSocket traffic.
 - After the event, rotate the key (workshop Section 6, "Post-Event Key Rotation").
 
 ## On the day
@@ -134,15 +133,12 @@ A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator
 2. Open the Cloud Run URL on the phone, tap **Start**, and allow camera and microphone.
 3. **Cache first.** Hold up the same TI-84 and ask one question before recording, so its manual is cached. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
 4. **Frame it.** Fill most of the camera with the calculator, keys facing the phone, tilted a little to avoid screen glare.
-   - **Check the picture.** The first tap starts drawing the TI-84 (about half a minute); wait for the log line `picture drawn` before recording. From then on it shows under every step. If it looks wrong, delete `ti_84_plus_ce.diagram.jpg` and `ti_84_plus_ce.keys.json` from the bucket and tap Ask again; it is redrawn. If the log says `drawing failed`, redeploy to try again.
+   - **Check the cache.** `sh scripts/redeploy.sh` prints `cache: {...}` with the cached manuals and pictures. It must say `"dir":"/mnt/guides"` (the bucket); otherwise it prints the one command that fixes it. Cached devices cost no manual search and no drawing.
+   - **Check the picture.** The first ask draws the TI-84 (up to a minute; step 1 waits for it). From then on it is the guide on top of every step. If it looks wrong, delete `ti_84_plus_ce.diagram.jpg` and `ti_84_plus_ce.keys.json` from the bucket and tap Ask again; it is redrawn. If it fails, Console shows a `diagram failed` row with the reason (model id, time limit, rate limit), and the next tap tries again, up to 3 times; after that, redeploy.
    - **Pin the voice (once).** Get the id of the voice you like: `gcloud storage cat gs://$BUCKET/_voice.json`, or the Cloud Run log line `voice in use: voice_…`. Run `gcloud run services update bob --region asia-southeast1 --update-env-vars BOB_VOICE_ID=voice_…` so the same voice is used on every start, even if the bucket file is lost.
-5. **Hold still.** After pressing a key, hold the calculator where it was before saying "done" or tapping **Check In**.
-6. Task 1, with buttons: ask "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the yellow circle and arrow → **Check In** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
-7. Task 2, with **Live** on (tap **Speak**), just talk:
-   - "How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?"
-   - "ok done" after each step, "that didn't work" if it goes wrong
-   - follow-up: "Is 1-Var Stats in the STAT CALC menu?"
-8. Open **Console** to show the trace: every stage, model, thinking level and timing, Live tool calls, and how few guide characters each RLM slice read.
+5. Task 1, typed: tap Ask with no words → "This is the TI-84 Plus CE. What do you need help with?" → type "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the numbered circles on the picture → **I'm done** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
+6. Task 2, spoken: tap **Speak**, say "How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?", tap again to stop. Midway, tap **I'm stuck, I need help**, show the calculator and say what went wrong.
+7. Open **Console** to show the trace: every stage, model, thinking level and timing, and how few guide characters each RLM slice read.
 
 ### 2. Judges testing anything
 
@@ -158,17 +154,12 @@ Judges open the deployed Cloud Run URL with whatever device they have.
    - Fill the camera with the device and its labels.
    - Show the model label if BoB asks.
    - Use the pen to circle the part you mean.
-   - Tap **Check In** after each step.
+   - Tap **I'm done** after each step, or **I'm stuck, I need help** and say what is wrong.
 4. BoB refuses mains wiring, opening the case, and password or account resets, and says to ask a technician.
 
 ## Known unproven
 
 These need the real key or a real phone. None of them has been run yet.
 
-- The Live tool round trip (Live calls `next_step`, BoB answers, Live speaks it) is not exercised by `npm run check`, which only checks that Live connects and answers "Say OK".
-- A reconnect after `goAway` may lose the conversation's context, if a setup-locked token ignores the resume handle.
-- The `BidiGenerateContentConstrained` socket path (the docs disagree; `npm run check` tries the plain path and names the fix).
-- Real mic quality and barge-in (talking over BoB) on a phone.
-- Singlish handling by Gemini Live.
+- Real mic quality on a phone.
 - How well Nano Banana copies the real key layout, and how tightly the `keys` call boxes each button on the drawing (`npm run check` only checks that a picture comes back).
-- Live talk keeps its preset voice (Kore, en-SG): Gemini Live cannot use the designed voice, so Live and tap replies sound a little different.

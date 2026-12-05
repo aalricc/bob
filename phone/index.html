@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="top">
-    <div class="wordmark" aria-label="BoB">B<span class="ring" aria-hidden="true"></span>B</div>
+    <div class="wordmark" role="img" aria-label="BoB">B<span class="ring" aria-hidden="true"></span>B</div>
     <div class="toggles">
       <button id="sound-toggle" class="pill" data-testid="sound-toggle" type="button" aria-pressed="true"><svg class="on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><svg class="off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6m0-6-5 6"/></svg></button>
       <button id="judge-toggle" class="pill" data-testid="judge-toggle" type="button" aria-pressed="false"></button>
@@ -32,6 +32,10 @@
     </section>
 
     <section id="run-screen" class="screen" data-phase="camera" hidden>
+      <h1 class="sr-only">BoB</h1>
+      <div id="diagram" class="card diagram" data-testid="diagram" hidden>
+        <canvas id="diagram-canvas" data-testid="diagram-canvas" role="img"></canvas>
+      </div>
       <div id="cam-card" class="card cam">
         <video id="cam" autoplay playsinline muted></video>
         <canvas id="still" aria-hidden="true" hidden></canvas>
@@ -60,14 +64,11 @@
       <p id="what-label" class="label"></p>
       <p id="step-n" class="step-n" hidden></p>
       <h2 id="instruction" class="instruction" data-testid="instruction" aria-live="polite"></h2>
-      <div id="diagram" class="card diagram" data-testid="diagram" hidden>
-        <canvas id="diagram-canvas" data-testid="diagram-canvas" role="img"></canvas>
-      </div>
 
       <div id="says" hidden>
         <p id="says-label" class="label"></p>
         <div class="card says">
-          <p id="asked" class="asked" hidden>
+          <p id="asked" class="asked" role="button" tabindex="0" aria-expanded="false" hidden>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z" fill="currentColor"/></svg>
             <span id="asked-text"></span>
           </p>
@@ -83,6 +84,11 @@
       <p id="turn-label" class="label"></p>
       <div class="stack">
         <button id="quick-broken" class="btn btn-dark btn-block btn-left" data-testid="quick-broken" type="button"></button>
+        <div id="step-nav" class="row">
+          <button id="prev-step" class="btn btn-text" data-testid="prev-step" type="button" hidden></button>
+          <button id="start-over" class="btn btn-text" data-testid="start-over" type="button"></button>
+        </div>
+        <button id="back-step" class="btn btn-dark btn-block" data-testid="back-step" type="button"></button>
         <form id="ask" class="stack">
           <input id="ask-input" class="input" data-testid="ask-input" type="text" maxlength="300" autocomplete="off">
           <div class="row">

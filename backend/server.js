@@ -1,6 +1,6 @@
 // One process: the phone/ files, GET /api/health and POST /api/bob (+ /api/speak, /api/listen for Gemini voice).
 import { createServer as createHttp } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BobError } from './contracts/errors.js';
@@ -8,9 +8,7 @@ import { log } from './contracts/log.js';
 import { createProxy } from './proxy/index.js';
 import { createSessions } from './session/index.js';
 import { createVoice } from './voice/index.js';
-import { liveSetup } from './live/index.js';
 import { readImage } from './diagram/index.js';
-import { LIVE } from './config/models.js';
 
 const PHONE = fileURLToPath(new URL('../phone/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
@@ -39,7 +37,12 @@ export function createServer({ provider, guidesDir = 'guides_cache', voiceId = p
     };
     try {
       const url = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(200, { ok: true, provider: provider.name });
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        // What is cached, so a tester can see the manual and picture survive a redeploy (GUIDES_DIR must be the bucket).
+        const files = await readdir(guidesDir).catch(() => []);
+        const ids = (ext) => files.filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length));
+        return json(200, { ok: true, provider: provider.name, cache: { dir: guidesDir, manuals: ids('.txt'), pictures: ids('.diagram.jpg') } });
+      }
       if (req.method === 'GET' && url.pathname === '/healthz') return json(200, { status: 'ok' }); // Cloud Run workshop check
       if (req.method === 'POST' && url.pathname === '/api/bob') {
         let body;
@@ -49,10 +52,6 @@ export function createServer({ provider, guidesDir = 'guides_cache', voiceId = p
           throw e instanceof BobError ? e : new BobError('bad_request', 'body is not JSON', { component: 'server' });
         }
         return json(200, await handle(body));
-      }
-      if (req.method === 'POST' && provider.liveToken && url.pathname === '/api/live-token') {
-        // shortcut: anyone who can open BoB can mint a token and spend credits; add sign-in before sharing the URL widely
-        return json(200, { token: await provider.liveToken(liveSetup()), wsUrl: LIVE.wsUrl, model: LIVE.model });
       }
       if (req.method === 'POST' && voice && url.pathname === '/api/speak') {
         const text = String(JSON.parse(await readBody(req, 10_000)).text ?? '').trim().slice(0, 400);

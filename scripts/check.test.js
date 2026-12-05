@@ -17,7 +17,7 @@ function stubFetch(refuse = () => 0) {
   return { fetch, calls };
 }
 
-const noVoice = () => checks({ photo: () => 'AAAA' }).filter((c) => !c.name.startsWith('voice') && !c.name.startsWith('live'));
+const noVoice = () => checks({ photo: () => 'AAAA' }).filter((c) => !c.name.startsWith('voice'));
 
 test('every API check passes against a good endpoint, with the documented request shapes', async () => {
   const { fetch, calls } = stubFetch();
@@ -73,38 +73,3 @@ test('no key: one FAILED line, no calls', async () => {
   assert.match(lines[1], /FIX: GEMINI_API_KEY=/);
 });
 
-// A fake Live socket: setupComplete after setup, then audio + turnComplete after the text, unless `refuse` says close.
-function fakeLive(refuse = () => false) {
-  const opened = [];
-  class WS {
-    constructor(url) {
-      this.url = url;
-      opened.push(this);
-      setTimeout(() => (refuse(url) ? this.onclose?.({ code: 1008, reason: 'nope' }) : this.onopen?.()));
-    }
-    send(d) {
-      const m = JSON.parse(d);
-      const reply = m.setup ? { setupComplete: {} } : { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AA==' } }] }, turnComplete: true } };
-      setTimeout(() => this.onmessage?.({ data: new Blob([JSON.stringify(reply)]) }));
-    }
-    close() {}
-  }
-  return { WS, opened };
-}
-const tokenFetch = async (url, { body }) => ({ ok: true, status: 200, json: async () => (url.endsWith('/auth_tokens') ? { name: 'auth_tokens/abc' } : completed('{"ok": true}')) });
-
-test('live: token minted with the setup, socket opened with it, "Say OK" answered → OK', async () => {
-  const { WS, opened } = fakeLive();
-  const lines = [];
-  const list = checks({ photo: () => 'AAAA', WS }).filter((c) => c.name.startsWith('live'));
-  assert.equal(await runChecks({ apiKey: 'k', fetch: tokenFetch, out: (l) => lines.push(l), list }), 0, lines.join('\n'));
-  assert.match(opened[0].url, /BidiGenerateContentConstrained\?access_token=auth_tokens%2Fabc$/);
-});
-
-test('live: Constrained path refused, plain path works → FIX names wsUrl', async () => {
-  const { WS } = fakeLive((url) => url.includes('Constrained'));
-  const lines = [];
-  const list = checks({ photo: () => 'AAAA', WS }).filter((c) => c.name.startsWith('live'));
-  assert.equal(await runChecks({ apiKey: 'k', fetch: tokenFetch, out: (l) => lines.push(l), list }), 1);
-  assert.match(lines.join('\n'), /FIX: wsUrl: 'wss:\/\/[^']*BidiGenerateContent',/);
-});
