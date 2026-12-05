@@ -13,20 +13,20 @@ export const FPS = 30;
 export const s = (sec: number) => Math.round(sec * FPS);
 
 // Every cue in frames (35 s). Voice starts and word landings are measured (silencedetect) from the clips in public/vo.
-// Narrator: Kokoro-82M (Apache-2.0, open weights), voice af_heart; see voice.py.
+// Narrator: Kokoro-82M (Apache-2.0, open weights), voice bm_fable, a cheerful British male; see voice.py.
 export const CUE = {
-  vo1: 12, // "Have you ever asked a chatbot how to fix something? And it gave you a wall of text?" 4.65 s
+  vo1: 10, // "Have you ever asked a chatbot how to fix something? And it gave you a wall of text?" 5.40 s
   chat: 56, // device cuts end, the chat window takes over
-  ask: 218, // black card "Can you fix it?"
-  vo2: 226, // 0.88 s
-  can: 280, // "BoB can." wordmark slam + impact hit
-  vo3: 290, // 0.79 s
-  sees: 350, // device + where / what / when
-  vo4: 362, // "BoB sees your device, and shows you where, what, and when to press." 4.98 s
-  phone: 566, // the real app capture slot
-  vo5: 576, // "One step at a time. With patience." 2.81 s
-  vo6: 690, // "Stuck? Show it to BoB. Tell BoB. And it finds the fix." 4.91 s
-  close: 850,
-  vo7: 866, // "With BoB, no more walls of text. Just follow the circles." 3.85 s
+  ask: 208, // black card "Can we fix it?"
+  vo2: 212, // 1.28 s
+  can: 256, // "Yes, BoB can!" with the wordmark slam + impact hit on "BoB"
+  vo3: 256, // 1.92 s
+  sees: 322, // device + where / what / when
+  vo4: 330, // "BoB sees your device, and shows you where, what, and when to press." 5.88 s
+  phone: 530, // the real app capture slot
+  vo5: 536, // "One step at a time. With patience." 3.91 s
+  vo6: 664, // "Stuck? Show it to BoB. Tell BoB. And it finds the fix." 5.74 s
+  close: 840,
+  vo7: 852, // "With BoB, no more walls of text. Just follow the circles." 4.95 s
   end: 1050,
 };

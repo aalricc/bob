@@ -9,7 +9,7 @@ import { Words, fade } from '../parts/Words';
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const CUT = 14; // four hard device cuts, 14 frames each, before the chat window
 
-// 0-210: devices in trouble (hard cuts), then the chatbot answer that turns into a wall of text.
+// 0-200: devices in trouble (hard cuts), then the chatbot answer that turns into a wall of text.
 export const Problem: React.FC = () => {
   const f = useCurrentFrame();
   const blink = f % 10 < 5 ? 1 : 0;
@@ -33,14 +33,14 @@ export const Problem: React.FC = () => {
           <ChatWall at={CUE.chat} />
         </div>
       )}
-      <div style={{ position: 'absolute', left: 150, top: 380, width: 860, opacity: fade(f, 0, 104, 6) }}>
-        <Words text="Have you ever asked" at={12} size={80} />
-        <Words text="a chatbot" at={28} size={80} />
-        <Words text="how to fix something?" at={56} size={80} color={T.muted} />
+      <div style={{ position: 'absolute', left: 150, top: 380, width: 860, opacity: fade(f, 0, 108, 6) }}>
+        <Words text="Have you ever asked" at={10} size={80} />
+        <Words text="a chatbot" at={26} size={80} />
+        <Words text="how to fix something?" at={55} size={80} color={T.muted} />
       </div>
-      <div style={{ position: 'absolute', left: 150, top: 380, width: 860, opacity: fade(f, 104, 212, 4) }}>
-        <Words text="And it gave you" at={105} size={80} />
-        <Words text="a wall of text?" at={124} size={80} />
+      <div style={{ position: 'absolute', left: 150, top: 380, width: 860, opacity: fade(f, 108, 202, 4) }}>
+        <Words text="And it gave you" at={110} size={80} />
+        <Words text="a wall of text?" at={128} size={80} />
       </div>
     </AbsoluteFill>
   );
