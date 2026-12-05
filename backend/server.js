@@ -38,6 +38,7 @@ export function createServer({ provider, guidesDir = 'guides_cache' } = {}) {
     try {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/api/health') return json(200, { ok: true, provider: provider.name });
+      if (req.method === 'GET' && url.pathname === '/healthz') return json(200, { status: 'ok' }); // Cloud Run workshop check
       if (req.method === 'POST' && url.pathname === '/api/bob') {
         let body;
         try {

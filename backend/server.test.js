@@ -18,6 +18,7 @@ test('health, static phone files, and no escape from phone/', async () => {
   const s = await start({});
   try {
     assert.deepEqual(await (await fetch(`${s.base}/api/health`)).json(), { ok: true, provider: 'fixture' });
+    assert.deepEqual(await (await fetch(`${s.base}/healthz`)).json(), { status: 'ok' });
     const page = await fetch(`${s.base}/`);
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /text\/html/);

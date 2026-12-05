@@ -64,27 +64,63 @@ npm run live -- --dry                # live harness without a key: emulator load
 
    Run one case with `npm run live -- matrix` or `npm run live -- stats`.
 
-## Deploy to Cloud Run
+## Deploy to Cloud Run (JustBuildLah workshop steps, adapted for BoB)
 
-The `Dockerfile` installs `python3`, which the RLM REPL needs. The guide cache lives in a Cloud Storage bucket, so it survives restarts.
+Run this in Cloud Shell, in the Google Cloud project that holds the hackathon credits. BoB is Node 22 + python3, so it uses its own `Dockerfile`, not the workshop's `requirements.txt` / `main.py`.
 
 ```sh
-gcloud run deploy bob --source . --region asia-southeast1 \
-  --update-secrets=GEMINI_API_KEY=gemini-key:1 \
-  --add-volume name=guides,type=cloud-storage,bucket=<your-bucket> \
+# 1. Project, region, APIs (workshop Section 1)
+export PROJECT_ID=$(gcloud config get-value project)
+export REGION=asia-southeast1
+export SERVICE_NAME=bob
+export REPO_NAME=justbuildlah-repo
+export BUCKET=${PROJECT_ID}-bob-guides
+gcloud config set run/region $REGION
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com storage.googleapis.com
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format="value(projectNumber)")
+export SA=${PROJECT_NUMBER}-compute@developer.gserviceaccount.com
+
+# 2. Code
+git clone -b simplified-workflow https://github.com/aalricc/bob.git && cd bob
+
+# 3. Key in Secret Manager (workshop Section 3, Option A)
+export KEY="AIza...your key..."
+gcloud secrets create gemini-api-key --replication-policy=automatic
+printf "%s" "$KEY" | gcloud secrets versions add gemini-api-key --data-file=-
+gcloud secrets add-iam-policy-binding gemini-api-key --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor
+
+# 4. Bucket for the guide cache (BoB-only: keeps each device's manual across restarts)
+gcloud storage buckets create gs://$BUCKET --location=$REGION
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member="serviceAccount:$SA" --role=roles/storage.objectUser
+
+# 5. Build (workshop Section 5, steps 1-2)
+gcloud artifacts repositories create $REPO_NAME --repository-format=docker --location=$REGION
+gcloud builds submit --tag $REGION-docker.pkg.dev/$PROJECT_ID/$REPO_NAME/$SERVICE_NAME:1.0.0
+
+# 6. Deploy (workshop Section 5, step 3, Option A, plus BoB's flags)
+gcloud run deploy $SERVICE_NAME \
+  --image $REGION-docker.pkg.dev/$PROJECT_ID/$REPO_NAME/$SERVICE_NAME:1.0.0 \
+  --region $REGION --allow-unauthenticated \
+  --set-secrets=GEMINI_API_KEY=gemini-api-key:1 \
+  --add-volume name=guides,type=cloud-storage,bucket=$BUCKET \
   --add-volume-mount volume=guides,mount-path=/mnt/guides \
   --set-env-vars GUIDES_DIR=/mnt/guides \
-  --timeout=600 \
-  --max-instances=1 \
-  --memory=1Gi \
-  --allow-unauthenticated
+  --timeout=600 --max-instances=1 --memory=1Gi
+
+# 7. Check
+export SERVICE_URL=$(gcloud run services describe $SERVICE_NAME --region $REGION --format='value(status.url)')
+curl -i $SERVICE_URL/healthz        # HTTP/2 200 {"status":"ok"}
+gcloud run services logs read $SERVICE_NAME --region $REGION --limit 50
 ```
 
-- `--timeout=600`: the cold path (finding a manual for a new device) can take longer than the 5-minute default.
+- `--timeout=600`: finding a manual for a new device runs in the background of a request and can take minutes.
 - `--max-instances=1`: sessions live in memory, so every tap must reach the same instance.
-- `--memory=1Gi`: room for the Python REPL and the guide text in memory.
-
-Cloud Run sets `PORT` itself. The server listens on `0.0.0.0:$PORT` and serves the phone app on the same URL, which is already https, so the phone camera works.
+- `--memory=1Gi`: room for the Python REPL and the guide text.
+- **Do NOT run the workshop's `--concurrency 1` step on BoB.** With one instance it makes every judge wait in line, and with more instances it breaks sessions.
+- The workshop's `BADGE_TEXT` revision demo does not apply; any `--update-env-vars` change still makes a new revision the same way.
+- Cloud Run sets `PORT`. BoB listens on `0.0.0.0:$PORT`, serves the phone app on the same https URL (so the camera works), and answers `/healthz`.
+- Gemini Live runs from the phone straight to Google with a one-use token from `/api/live-token`, so Cloud Run carries no WebSocket traffic.
+- After the event, rotate the key (workshop Section 6, "Post-Event Key Rotation").
 
 ## On the day
 
