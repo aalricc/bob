@@ -7,13 +7,13 @@ import { Words, fade } from '../parts/Words';
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 // An illustration of the idea (not the app's screen): the presses, ringed and numbered in order.
 const PRESSES = [
-  { key: 6, label: 'MODE', ring: 89, num: 132 }, // "where"
-  { key: 17, label: '2nd', ring: 138, num: 138 }, // "when": 2 and 3 follow in order
-  { key: 33, label: 'ENTER', ring: 146, num: 146 },
+  { key: 6, label: 'MODE', ring: 93, num: 140 }, // "where"
+  { key: 17, label: '2nd', ring: 146, num: 146 }, // "when": 2 and 3 follow in order
+  { key: 33, label: 'ENTER', ring: 154, num: 154 },
 ];
-const WHAT = 114; // "what": the instruction chip
+const WHAT = 119; // "what": the instruction chip
 
-// 335-520: "BoB sees your device, and shows you where, what, and when to press."
+// 374-580: "BoB sees your device, and shows you where, what, and when to press."
 export const Sees: React.FC = () => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -22,7 +22,7 @@ export const Sees: React.FC = () => {
   const chip = spring({ frame: f - WHAT, fps, config: { damping: 200 }, durationInFrames: 14 });
   const [ax, ay] = keyCentre(PRESSES[0].key);
   return (
-    <AbsoluteFill style={{ background: T.bg, opacity: interpolate(f, [174, 185], [1, 0], clamp) }}>
+    <AbsoluteFill style={{ background: T.bg, opacity: interpolate(f, [196, 206], [1, 0], clamp) }}>
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse 35% 60% at 70% 50%, #1c2026 0%, transparent 70%)' }} />
       <div style={{ position: 'absolute', left: 1130, top: 50, width: W, height: H, transform: `scale(0.86) translateY(${interpolate(enter, [0, 1], [40, 0])}px)`, transformOrigin: 'top left', opacity: enter }}>
         <Calculator />
@@ -51,11 +51,11 @@ export const Sees: React.FC = () => {
         </svg>
       </div>
       <div style={{ position: 'absolute', left: 150, top: 290, width: 900 }}>
-        <div style={{ opacity: fade(f, 0, 185, 6) }}><Words text="BoB sees your device," at={14} size={64} weight={500} color={T.muted} /></div>
+        <div style={{ opacity: fade(f, 0, 206, 6) }}><Words text="BoB sees your device," at={6} size={64} weight={500} color={T.muted} /></div>
         <div style={{ height: 40 }} />
-        <Words text="Where." at={89} size={150} />
+        <Words text="Where." at={93} size={150} />
         <Words text="What." at={WHAT} size={150} />
-        <Words text="When." at={132} size={150} color={T.yellow} />
+        <Words text="When." at={140} size={150} color={T.yellow} />
       </div>
     </AbsoluteFill>
   );
