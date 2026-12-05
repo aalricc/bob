@@ -76,3 +76,13 @@ test('runRlm visual fallback makes one call and starts no REPL', async () => {
   assert.equal(provider.calls.length, 1);
   assert.equal(out.step.source_badge, 'Reading your device');
 });
+
+test('a missing python3 gives an error result, not a crash', async () => {
+  const repl = await openRepl('x', { subQuery: async () => '', python: '/nonexistent/python3' });
+  try {
+    assert.match((await repl.run('print(1)')).error, /python3 could not start/);
+    assert.match((await repl.run('print(2)')).error, /python3 could not start/);
+  } finally {
+    await repl.close();
+  }
+});

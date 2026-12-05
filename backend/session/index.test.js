@@ -139,3 +139,13 @@ test('bad bodies are refused', async () => {
   const r = await handle({ action: 'ask' });
   assert.equal(r.status, 'need_photo');
 });
+
+test('a new ask mid-walkthrough starts the new goal at step 1 (spec 4.3 step 6)', async () => {
+  const { handle, sessions } = await setup({ spot: SPOT, fetch: { found: true, source_url: 'u', guide_text: GUIDE }, slice: [final(1), final(2), final(1, 'Press STAT.')], verify: { worked: true, all_done: false, sees: 'x', target_box: [] } });
+  const a = await handle({ action: 'ask', image: IMG, user_text: 'multiply matrices' });
+  await handle({ action: 'check_in', image: IMG, session_id: a.session_id });
+  const c = await handle({ action: 'ask', image: IMG, user_text: 'mean of a list', session_id: a.session_id });
+  assert.equal(c.step_number, 1);
+  assert.equal(sessions.get(a.session_id).goal, 'mean of a list');
+  assert.deepEqual(sessions.get(a.session_id).history, []);
+});

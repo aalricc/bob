@@ -23,3 +23,13 @@ test('one retry when slow, then slow; unknown routes are refused', async () => {
   await assert.rejects(stuck.callModel({ route: 'spot', parts: [], schema }), { code: 'slow' });
   await assert.rejects(stuck.callModel({ route: 'nope', parts: [], schema }), { code: 'bad_request' });
 });
+
+test('model output longer than a schema limit is trimmed, not refused; a wrong-length box is still refused', async () => {
+  const long = 'x'.repeat(130000);
+  const { callModel } = createProxy({ provider: provider([JSON.stringify({ answer: long })]) });
+  assert.equal((await callModel({ route: 'spot', parts: [], schema })).data.answer.length, 20);
+  const { BOX } = await import('../contracts/common.js');
+  const boxSchema = obj({ box: BOX });
+  const bad = createProxy({ provider: provider(['{"box":[1,2,3,4,5]}', '{"box":[1,2,3]}']) });
+  await assert.rejects(bad.callModel({ route: 'spot', parts: [], schema: boxSchema }), { code: 'bad_output' });
+});

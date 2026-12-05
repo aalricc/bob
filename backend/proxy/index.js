@@ -2,7 +2,7 @@
 import { CALL_LIMIT_MS, LIMIT_FACTOR, MODELS, ROUTE_LIMIT_MS, ROUTES } from '../config/models.js';
 import { BobError } from '../contracts/errors.js';
 import { log } from '../contracts/log.js';
-import { validate } from '../contracts/validate.js';
+import { clip, validate } from '../contracts/validate.js';
 
 let nextId = 1;
 const SLOW = Symbol('slow');
@@ -57,7 +57,7 @@ export function createProxy({ provider }) {
         let value;
         let problems;
         try {
-          value = JSON.parse(reply.text);
+          value = clip(request.schema, JSON.parse(reply.text));
           problems = validate(request.schema, value);
         } catch (e) {
           problems = [`not JSON: ${e.message}`];

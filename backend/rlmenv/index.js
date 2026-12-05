@@ -28,7 +28,7 @@ export function guideMeta(text, max = RLM.headings) {
 }
 
 // One python3 process per RLM run, so variables persist between iterations like a real REPL.
-export async function openRepl(guideText, { subQuery, replMs = RLM.replMs, maxSubCalls = RLM.maxSubCalls } = {}) {
+export async function openRepl(guideText, { subQuery, replMs = RLM.replMs, maxSubCalls = RLM.maxSubCalls, python = 'python3' } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'bob-rlm-'));
   const file = join(dir, 'guide.txt');
   await writeFile(file, guideText);
@@ -36,9 +36,10 @@ export async function openRepl(guideText, { subQuery, replMs = RLM.replMs, maxSu
   let buffer = '';
   let waiting = null; // { resolve, timer, remaining, started }
   let subCalls = 0;
+  let broken = ''; // set when python cannot start at all
 
   const start = () => {
-    const me = (proc = spawn('python3', ['-I', '-S', REPL, file], { cwd: dir, env: {}, stdio: ['pipe', 'pipe', 'pipe'] }));
+    const me = (proc = spawn(python, ['-I', '-S', REPL, file], { cwd: dir, env: {}, stdio: ['pipe', 'pipe', 'pipe'] }));
     buffer = '';
     me.stdout.on('data', (chunk) => {
       buffer += chunk;
@@ -51,6 +52,12 @@ export async function openRepl(guideText, { subQuery, replMs = RLM.replMs, maxSu
     });
     // A process killed after a timeout exits late; only the current one may end a run.
     me.on('exit', () => me === proc && finish({ output: '', error: 'the REPL stopped' }));
+    me.on('error', (e) => {
+      if (me !== proc) return;
+      broken = `python3 could not start (${e.code ?? e.message})`;
+      finish({ output: '', error: broken });
+    });
+    me.stdin.on('error', () => {}); // writing to a dead REPL must not crash the server
   };
 
   const arm = () => {
@@ -104,6 +111,7 @@ export async function openRepl(guideText, { subQuery, replMs = RLM.replMs, maxSu
       if (BANNED.test(code)) {
         return Promise.resolve({ output: '', error: 'refused: code may not contain import, __, open, exec, eval, compile, globals, getattr, os. or sys.' });
       }
+      if (broken) return Promise.resolve({ output: '', error: broken });
       return new Promise((resolve) => {
         waiting = { resolve, remaining: replMs };
         proc.stdin.write(JSON.stringify({ code }) + '\n');

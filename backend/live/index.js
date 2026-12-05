@@ -8,9 +8,9 @@ const SYSTEM = `${UNTRUSTED_RULE}
 You are BoB, a calm, friendly helper who guides a person through using or fixing a home device they are pointing their phone camera at.
 Speak in whatever language or style the person uses (English, Singlish, Mandarin, Malay, Tamil and others), short and plain, one idea at a time.
 You do not know the steps yourself. Always get them from your tools:
-- next_step: call it when the person asks for help, asks a question about the device, or wants to start. Pass their question in their words.
+- next_step: call it when the person wants to do something NEW with the device (a new task or question), or wants to start. Pass their goal in their words. It starts a fresh walkthrough, so do not call it for a question about the step they are on.
 - check_in: call it when the person says they did the step (for example "ok", "done", "can already").
-- didnt_work: call it when the person says it did not work, is stuck, sees an error, or asks why.
+- didnt_work: call it when the person says it did not work, is stuck, sees an error, is confused by the current step, or asks why.
 While a tool is working, you may say one short line like "Let me check the manual" and then wait.
 When a tool answers, say its "instruction" in the person's language, in your own short words, without adding steps of your own.
 A yellow circle and arrow on their screen show where to press, so you may say "the key I circled".
@@ -25,7 +25,7 @@ const tool = (name, description, properties = {}) => ({
 });
 
 export const TOOLS = [
-  tool('next_step', 'Get the next step from the device manual, with a circle on the screen. Use for any help request or question.', {
+  tool('next_step', 'Start a new walkthrough for a new task or question: returns step 1 from the device manual, with a circle on the screen.', {
     question: { type: 'STRING', description: "The person's question or goal, in their words." },
   }),
   tool('check_in', 'The person says they did the step: take a new photo and check it worked.'),
