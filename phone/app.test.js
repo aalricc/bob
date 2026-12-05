@@ -45,3 +45,20 @@ test('drawArrow: direction wins, else the side with more room', () => {
   assert.equal(drawArrow(fakeCtx(), [800, 400, 900, 500], 'none', 1000, 1000), 'top');
   assert.equal(drawArrow(fakeCtx(), [20, 400, 80, 500], 'top', 1000, 1000), 'bottom', 'no room above: flips');
 });
+
+test('fitJpeg steps quality down, then 800px, until under the limit', async () => {
+  const { fitJpeg, clip } = await import('./app.js');
+  const tried = [];
+  // A noisy photo: size grows with side² and quality.
+  const encode = (side, q) => { tried.push([side, q]); return 'x'.repeat(Math.round((side * side * q) / 2)); };
+  const out = fitJpeg(encode, 1024, 390000);
+  assert.ok(out.length <= 390000);
+  assert.deepEqual(tried, [[1024, 0.85], [1024, 0.7]]); // 445k → 367k
+  tried.length = 0;
+  const big = fitJpeg((side, q) => { tried.push([side, q]); return 'x'.repeat(side === 800 && q === 0.55 ? 100 : 500000); }, 1024, 390000);
+  assert.equal(big.length, 100);
+  assert.deepEqual(tried.at(-1), [800, 0.55]);
+  assert.equal(fitJpeg(() => 'x'.repeat(500000), 640, 390000).length, 500000, 'nothing fits: smallest tried');
+  assert.equal(clip('a'.repeat(400)).length, 280);
+  assert.equal(clip(undefined), '');
+});

@@ -5,7 +5,9 @@ BoB is a phone web app that helps you use or fix a home device.
 2. BoB finds the device's guide once.
 3. It walks you through the fix one step at a time: a circle and arrow on your photo, a line of text, and the same line spoken aloud.
 
-**Demo device: the TI-84 Plus CE graphing calculator.**
+**BoB works with any device.** Point it at a washing machine, a router, a remote or a coffee machine: it identifies the exact model, finds that model's manual (or a video or web guide), and guides from it. If no guide exists, it works from the labels on the device. Nothing is built for one device.
+
+The TI-84 Plus CE graphing calculator is only the device in the 3-minute demo recording.
 
 Every model call is Gemini. The voice is Gemini TTS and speech-to-text, with the browser's own voice as a fallback. Hosting is Google Cloud Run.
 
@@ -48,11 +50,19 @@ npm run live -- --dry                # live harness without a key: emulator load
 
 1. Put the key in `.env`, or in the `GEMINI_API_KEY` env var.
 2. `npm run check` must end with `ALL OK`. A `FAILED` line comes with a `FIX:` naming the one line to change in `backend/config/models.js`. The YouTube check is optional: if it fails, set `video: false`.
-3. `npm run live` runs the closed loop on the web TI-84 emulator (https://ti84calc.com/ti84):
+3. `npm run live` runs a closed loop on the web TI-84 emulator (https://ti84calc.com/ti84), with two university-level tasks as separate cases:
+   - `calculator-matrix`: multiply [[1,2],[3,4]] by [[5,6],[7,8]]
+   - `calculator-stats`: mean and standard deviation of 4, 8, 15, 16, 23, 42
+
+   For each case:
    - BoB looks at the calculator and says a step.
    - The harness clicks the key BoB circled, then checks in with a new screenshot.
-   - This repeats until done (at most 12 steps).
-   - Evidence goes to `evidence/v2/calculator/`: `NN-step.png` with BoB's circle and arrow, and `run.json` with every call's route, model, level, ms, RLM iterations and slice/guide chars, plus a `hit` per step.
+   - This repeats until done (at most 30 steps).
+   - Evidence goes to `evidence/v2/<case>/`:
+     - `NN-step.png` with BoB's circle and arrow
+     - `run.json` with every call's route, model, level, ms, RLM iterations and slice/guide chars, plus a `hit` per step (did the click land on the key the step names)
+
+   Run one case with `npm run live -- matrix` or `npm run live -- stats`.
 
 ## Deploy to Cloud Run
 
@@ -64,20 +74,56 @@ gcloud run deploy bob --source . --region asia-southeast1 \
   --add-volume name=guides,type=cloud-storage,bucket=<your-bucket> \
   --add-volume-mount volume=guides,mount-path=/mnt/guides \
   --set-env-vars GUIDES_DIR=/mnt/guides \
+  --timeout=600 \
+  --max-instances=1 \
+  --memory=1Gi \
   --allow-unauthenticated
 ```
+
+- `--timeout=600`: the cold path (finding a manual for a new device) can take longer than the 5-minute default.
+- `--max-instances=1`: sessions live in memory, so every tap must reach the same instance.
+- `--memory=1Gi`: room for the Python REPL and the guide text in memory.
 
 Cloud Run sets `PORT` itself. The server listens on `0.0.0.0:$PORT` and serves the phone app on the same URL, which is already https, so the phone camera works.
 
 ## On the day
 
-The demo uses a **real TI-84 Plus CE** held up to the phone camera. The web emulator (`npm run live`) is only the pre-demo check.
+### 1. Demo recording (TI-84)
+
+A friend holds a **real TI-84 Plus CE** up to the phone camera. The web emulator (`npm run live`) is only the pre-demo check.
 
 1. `npm run check` → `ALL OK`. Optionally run `npm run live` for an end-to-end check on the emulator.
-2. Open the Cloud Run URL (or `npm run phone`) on the phone, tap **Start**, and allow camera and microphone.
-3. **Cache first.** Hold up the same TI-84 and ask one question before the demo, so its manual is cached. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
+2. Open the Cloud Run URL on the phone, tap **Start**, and allow camera and microphone.
+3. **Cache first.** Hold up the same TI-84 and ask one question before recording, so its manual is cached. This runs stage 3, the slow part (up to a few minutes), and saves `guides_cache/ti_84_plus_ce.txt`. Every later ask takes the hot path.
 4. **Frame it.** Fill most of the camera with the calculator, keys facing the phone, tilted a little to avoid screen glare.
 5. **Hold still.** After pressing a key, hold the calculator where it was before saying "done" or tapping **Check In**.
-6. Demo with buttons: ask "How do I work out 12 times 7?" → follow the yellow circle and arrow → **Check In** after each step → done.
-7. **With Live on** (tap **Speak**), just talk: "how do I work out 12 times 7?", "ok done", "that didn't work".
+6. Task 1, with buttons: ask "How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?" → follow the yellow circle and arrow → **Check In** after each step → done. The path is MATRIX → EDIT → dimensions → entries → QUIT → [A]*[B] → ENTER.
+7. Task 2, with **Live** on (tap **Speak**), just talk:
+   - "How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?"
+   - "ok done" after each step, "that didn't work" if it goes wrong
+   - follow-up: "Is 1-Var Stats in the STAT CALC menu?"
 8. Open **Judge view** to show the trace: every stage, model, thinking level and timing, Live tool calls, and how few guide characters each RLM slice read.
+
+### 2. Judges testing anything
+
+Judges open the deployed Cloud Run URL with whatever device they have.
+
+1. Keep the service warm: `--max-instances=1` and the guide cache in the bucket.
+2. A new device takes the cold path once (up to a few minutes while BoB finds its manual). Every later question about it is fast.
+3. Tips for them:
+   - Fill the camera with the device and its labels.
+   - Show the model label if BoB asks.
+   - Use the pen to circle the part you mean.
+   - Tap **Check In** after each step.
+4. If no guide exists online, BoB says so through its badge ("Reading your device") and works from the visible labels.
+5. BoB refuses mains wiring, opening the case, and password or account resets, and says to ask a technician.
+
+## Known unproven
+
+These need the real key or a real phone. None of them has been run yet.
+
+- The Live tool round trip (Live calls `next_step`, BoB answers, Live speaks it) is not exercised by `npm run check`, which only checks that Live connects and answers "Say OK".
+- A reconnect after `goAway` may lose the conversation's context, if a setup-locked token ignores the resume handle.
+- The `BidiGenerateContentConstrained` socket path (the docs disagree; `npm run check` tries the plain path and names the fix).
+- Real mic quality and barge-in (talking over BoB) on a phone.
+- Singlish handling by Gemini Live.

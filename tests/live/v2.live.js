@@ -1,6 +1,7 @@
 // npm run live: a closed loop with the real key. BoB looks at a web TI-84 emulator, says a step, the harness
-// clicks the key BoB pointed at, sends a new screenshot as Check In, and repeats until done (max 12 steps).
-// Evidence: evidence/v2/calculator/NN-step.png (photo sent + BoB's circle and arrow) and run.json.
+// clicks the key BoB pointed at, sends a new screenshot as Check In, and repeats until done (max 30 steps).
+// Two cases (matrix, stats). Evidence: evidence/v2/calculator-<case>/NN-step.png (photo sent + BoB's circle and arrow) and run.json.
+// npm run live -- matrix   runs one case.
 // Costs real model calls: run it where the key and credits live (Antigravity).
 // npm run live -- --dry   checks the parts that need no key: emulator loads, screenshot, click mapping.
 import assert from 'node:assert/strict';
@@ -14,9 +15,13 @@ import { createGemini } from '../../backend/proxy/providers/gemini.js';
 import { readKey } from '../../scripts/key.js';
 
 const EMULATOR = 'https://ti84calc.com/ti84';
-const GOAL = 'How do I work out 12 times 7 and see the answer?';
-const MAX_STEPS = 12;
-const OUT = new URL('../../evidence/v2/calculator/', import.meta.url).pathname;
+// University-level tasks; each is its own case with its own evidence folder.
+export const CASES = {
+  matrix: { dir: 'calculator-matrix', goal: 'How do I multiply two 2x2 matrices, [[1,2],[3,4]] times [[5,6],[7,8]]?' },
+  stats: { dir: 'calculator-stats', goal: 'How do I get the mean and standard deviation of 4, 8, 15, 16, 23, 42?' },
+};
+const MAX_STEPS = 30;
+const EVIDENCE = new URL('../../evidence/v2/', import.meta.url).pathname;
 // The calculator element is about 295x690 CSS px; 1.4x keeps the JPEG's long side under 1024 px.
 const SCALE = 1.4;
 
@@ -38,10 +43,15 @@ export function boxCentre(box, rect) {
 }
 
 // Words a person (or BoB) would use for a key, from the emulator's aria-label and key id.
+// A menu item picked by its number counts: "press 1 for 1-Var Stats" + the "one" key is a hit.
+// 2nd functions count for their key: MATRIX is 2nd + x⁻¹, QUIT is 2nd + mode, L1 is 2nd + 1, [ ] are 2nd + × and −.
 const ALIASES = {
-  zero: ['0'], one: ['1'], two: ['2'], three: ['3'], four: ['4'], five: ['5'], six: ['6'], seven: ['7'], eight: ['8'], nine: ['9'],
-  multiply: ['×', 'times', 'multiplication', 'multiply'], divide: ['÷', 'division'], add: ['+', 'plus'], subtract: ['−', 'minus'],
-  second: ['2nd'], enter: ['enter'], clear: ['clear'], negative: ['(-)', '(−)'], point: ['decimal', '.'], 'y equals': ['y='],
+  zero: ['0'], one: ['1', 'l1'], two: ['2', 'l2'], three: ['3', 'l3'], four: ['4'], five: ['5'], six: ['6'], seven: ['7'], eight: ['8'], nine: ['9'],
+  multiply: ['×', '*', 'times', 'multiplication', 'multiply', '['], divide: ['÷', 'division'], add: ['+', 'plus'], subtract: ['−', 'minus', ']'],
+  second: ['2nd'], alpha: ['alpha'], enter: ['enter', 'edit'], clear: ['clear'], negative: ['(-)', '(−)'], point: ['decimal', '.'],
+  'y equals': ['y='], comma: [','], 'left parenthesis': ['('], 'right parenthesis': [')'],
+  'to the negative one power': ['matrix', 'x⁻¹', 'x^-1', 'x-1', 'inverse'], statistics: ['stat', 'stats'], mode: ['mode', 'quit'],
+  'left arrow': ['left'], 'right arrow': ['right', 'calc'], 'up arrow': ['up'], 'down arrow': ['down'],
 };
 export function isHit(label, instruction) {
   if (!label) return false;
@@ -138,18 +148,21 @@ async function dry(browser) {
   console.log(`[live --dry] OK  evidence drawing → ${file}`);
 }
 
-export async function live(browser, provider) {
-  const guidesDir = process.env.GUIDES_DIR || (await mkdtemp(join(tmpdir(), 'bob-guides-')));
+export async function live(browser, provider, { name = 'matrix', guidesDir } = {}) {
+  const { dir, goal } = CASES[name];
+  const OUT = join(EVIDENCE, dir);
+  const ownDir = !guidesDir;
+  guidesDir ??= await mkdtemp(join(tmpdir(), 'bob-guides-'));
   const { server, base, bob } = await startBob(provider, guidesDir);
   await mkdir(OUT, { recursive: true });
-  const run = { emulator: EMULATOR, goal: GOAL, guidesDir, started: new Date().toISOString(), steps: [], calls: [] };
+  const run = { case: name, emulator: EMULATOR, goal, guidesDir, started: new Date().toISOString(), steps: [], calls: [] };
   try {
     const { page, calc } = await openEmulator(browser);
     const drawPage = await browser.newPage();
     await drawPage.goto(`${base}/api/health`);
 
     let image = await shoot(calc);
-    let reply = await bob({ action: 'ask', image, user_text: GOAL });
+    let reply = await bob({ action: 'ask', image, user_text: goal });
     for (let n = 1; ; n++) {
       run.calls.push(...(reply.trace ?? []).map((row) => ({ step: n, ...callRow(row) })));
       const name = `${String(n).padStart(2, '0')}-step.png`;
@@ -177,13 +190,13 @@ export async function live(browser, provider) {
     run.finished = new Date().toISOString();
     await writeFile(join(OUT, 'run.json'), JSON.stringify(run, null, 2));
     server.close();
-    if (!process.env.GUIDES_DIR) await rm(guidesDir, { recursive: true, force: true });
+    if (ownDir) await rm(guidesDir, { recursive: true, force: true });
   }
-  console.log(`[live] ${run.result}, ${run.steps.length} step(s), hits ${run.hits ?? '-'}, ${run.calls.length} model calls → evidence/v2/calculator/`);
+  console.log(`[live] ${name}: ${run.result}, ${run.steps.length} step(s), hits ${run.hits ?? '-'}, ${run.calls.length} model calls → evidence/v2/${dir}/`);
   return run.result === 'done';
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const isDry = process.argv.includes('--dry');
   const apiKey = readKey();
   if (!isDry && !apiKey) {
@@ -192,7 +205,18 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   const browser = await chromium.launch();
   try {
-    process.exitCode = isDry ? (await dry(browser), 0) : (await live(browser, createGemini({ apiKey }))) ? 0 : 1;
+    if (isDry) {
+      await dry(browser);
+      process.exitCode = 0;
+    } else {
+      // One guide cache for both cases: the second case takes the hot path, like a real second question.
+      const guidesDir = process.env.GUIDES_DIR || (await mkdtemp(join(tmpdir(), 'bob-guides-')));
+      const picked = process.argv.slice(2).filter((a) => CASES[a]);
+      let ok = true;
+      for (const name of picked.length ? picked : Object.keys(CASES)) ok = (await live(browser, createGemini({ apiKey }), { name, guidesDir })) && ok;
+      if (!process.env.GUIDES_DIR) await rm(guidesDir, { recursive: true, force: true });
+      process.exitCode = ok ? 0 : 1;
+    }
   } catch (e) {
     console.log(`[live${isDry ? ' --dry' : ''}] FAILED ${e.message}`);
     process.exitCode = 1;

@@ -2,6 +2,7 @@ import { S } from './strings.js';
 import { createLive, createPlayer, openMic } from './live/live.js';
 
 const MAX_SIDE = 1024;
+const MAX_IMAGE = 390000; // /api/bob refuses an image over 400,000 base64 characters
 const SETTLE_MS = 800;
 const YELLOW = '#f5c518';
 const INK = '#ff3b4a';
@@ -78,19 +79,40 @@ export function drawArrow(ctx, box, direction, w, h) {
   return fromTop ? 'top' : 'bottom';
 }
 
-/** Current video frame (plus any `marks` canvas drawn on top) as base64 JPEG, no data: prefix, long side ≤ 1024px. '' when no frame yet. */
+/**
+ * The first encoding that fits: quality 0.85 → 0.7 → 0.55 → 0.4 at `maxSide`, then the same at 800px.
+ * encode(side, quality) → base64. Returns the smallest tried if none fits (the server then says so).
+ */
+export function fitJpeg(encode, maxSide = MAX_SIDE, limit = MAX_IMAGE) {
+  let best = '';
+  for (const side of maxSide > 800 ? [maxSide, 800] : [maxSide]) {
+    for (const q of [0.85, 0.7, 0.55, 0.4]) {
+      const b64 = encode(side, q);
+      if (b64.length <= limit) return b64;
+      if (!best || b64.length < best.length) best = b64;
+    }
+  }
+  return best;
+}
+
+/** Current video frame (plus any `marks` canvas drawn on top) as base64 JPEG, no data: prefix, long side ≤ maxSide, under MAX_IMAGE. '' when no frame yet. */
 export function grabFrame(video, marks, maxSide = MAX_SIDE) {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return '';
-  const k = Math.min(1, maxSide / Math.max(vw, vh));
-  const c = document.createElement('canvas');
-  c.width = Math.round(vw * k);
-  c.height = Math.round(vh * k);
-  const ctx = c.getContext('2d');
-  ctx.drawImage(video, 0, 0, c.width, c.height);
-  if (marks?.width) ctx.drawImage(marks, 0, 0, c.width, c.height); // the user's red circle is part of the photo
-  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  return fitJpeg((side, quality) => {
+    const k = Math.min(1, side / Math.max(vw, vh));
+    const c = document.createElement('canvas');
+    c.width = Math.round(vw * k);
+    c.height = Math.round(vh * k);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(video, 0, 0, c.width, c.height);
+    if (marks?.width) ctx.drawImage(marks, 0, 0, c.width, c.height); // the user's red circle is part of the photo
+    return c.toDataURL('image/jpeg', quality).split(',')[1];
+  }, maxSide);
 }
+
+// Live sends at most this much of what the person said; /api/bob takes user_text up to 300.
+export const clip = (text, max = 280) => String(text ?? '').trim().slice(0, max);
 
 // --- app ---
 
@@ -99,7 +121,7 @@ if (typeof document !== 'undefined' && document.getElementById('cam')) boot();
 
 function boot() {
   const $ = (id) => document.getElementById(id);
-  const video = $('cam'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
+  const video = $('cam'), still = $('still'), overlay = $('overlay'), ink = $('ink'), card = $('cam-card');
   const input = $('ask-input'), send = $('ask-send'), mic = $('mic'), pen = $('pen'), cancelPen = $('cancel-pen');
   const checkIn = $('check-in'), didntWork = $('didnt-work'), broken = $('quick-broken');
   const instruction = $('instruction'), stepN = $('step-n'), badge = $('badge'), label = $('answer-label');
@@ -203,10 +225,18 @@ function boot() {
 
   const clearInk = () => ink.getContext('2d').clearRect(0, 0, ink.width, ink.height);
   const clearOverlay = () => overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
+  // The photo that was sent stays on screen under the arrow, even while Live keeps the camera running underneath.
+  function freeze() {
+    still.width = video.videoWidth;
+    still.height = video.videoHeight;
+    if (still.width) still.getContext('2d').drawImage(video, 0, 0);
+    still.hidden = false;
+  }
   function live() {
     clearOverlay();
     clearInk();
     label.hidden = true;
+    still.hidden = true;
     return video.play().catch(() => {});
   }
 
@@ -290,6 +320,7 @@ function boot() {
         await new Promise((r) => setTimeout(r, SETTLE_MS));
       }
       const image = grabFrame(video, inking ? ink : null);
+      freeze();
       video.pause();
       if (inking) setInking(false); // the circle stays on screen until the camera goes live again
       const body = { action };
@@ -397,11 +428,11 @@ function boot() {
       WebSocket,
       openMic,
       player: talkPlayer,
-      frame: () => (video.paused ? '' : grabFrame(video, null, 640)),
+      frame: () => (video.paused ? '' : grabFrame(video, null, 640)), // from the live video, not the frozen photo on screen
       tools: {
-        next_step: ({ question }) => call('ask', String(question ?? ''), { keepCamera: true }),
+        next_step: ({ question }) => call('ask', clip(question), { keepCamera: true }),
         check_in: () => call('check_in', '', { keepCamera: true }),
-        didnt_work: ({ what_happened }) => call('ask', `that didn't work: ${what_happened ?? ''}`.trim(), { keepCamera: true }),
+        didnt_work: ({ what_happened }) => call('ask', clip(`that didn't work: ${what_happened ?? ''}`), { keepCamera: true }),
       },
       ui: {
         heard: (t) => { asked = t; showSays($('says-text').textContent); },

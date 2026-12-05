@@ -1,9 +1,9 @@
 {
-  "started": "2026-12-05T02:18:56.634Z",
+  "started": "2026-12-05T02:26:07.224Z",
   "provider": "scripted",
   "steps": [
     {
-      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
+      "session_id": "67e054aa-76bc-4497-b667-2ad95438122d",
       "status": "step",
       "step_number": 1,
       "instruction_text": "Press the blue 2nd button, top left.",
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
+      "session_id": "67e054aa-76bc-4497-b667-2ad95438122d",
       "status": "step",
       "step_number": 2,
       "instruction_text": "Now press the graph button, top right.",
@@ -91,7 +91,7 @@
       ]
     },
     {
-      "session_id": "9e474ca3-6243-44cd-8708-1dacad1e51ac",
+      "session_id": "67e054aa-76bc-4497-b667-2ad95438122d",
       "status": "done",
       "step_number": 0,
       "instruction_text": "",
@@ -140,5 +140,5 @@
   },
   "overlayPixelsLive": 11857,
   "result": "pass",
-  "finished": "2026-12-05T02:19:00.749Z"
+  "finished": "2026-12-05T02:26:11.384Z"
 }
