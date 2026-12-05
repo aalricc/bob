@@ -28,6 +28,7 @@ export const S = {
   flipShort: 'Flip',
   cancelShort: 'Cancel',
   looking: 'Let me look.',
+  gettingNext: 'Getting the next step…',
   lookingChip: 'BoB is looking...',
   drawing: 'Drawing your device and finding the steps. This takes up to a minute the first time.',
   drawingChip: 'BoB is drawing your device...',

@@ -63,6 +63,9 @@ p, h1, h2 { margin: 0; }
     linear-gradient(var(--c), var(--c)) bottom left / 22px 2px, linear-gradient(var(--c), var(--c)) bottom left / 2px 22px,
     linear-gradient(var(--c), var(--c)) bottom right / 22px 2px, linear-gradient(var(--c), var(--c)) bottom right / 2px 22px;
   background-repeat: no-repeat; }
+/* the top-right corner is its own layer: it steps aside only where a button (Circle, Flip) sits on it */
+.corners::after { content: ""; position: absolute; top: 0; right: 0; width: 22px; height: 22px; border-top: 2px solid var(--c); border-right: 2px solid var(--c); }
+:is([data-phase="stuck-photo"], [data-phase="guide"]) .corners::after, .cam:has(#flip-camera:not([hidden])) .corners::after { display: none; }
 .cam-empty .corners { inset: 22% 18%; --c: rgba(255, 255, 255, .7); }
 .cam.busy .corners { --c: var(--yellow); }
 .dot { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: rgba(255, 255, 255, .6); }
@@ -98,7 +101,7 @@ p, h1, h2 { margin: 0; }
 :is([data-phase="guide"], [data-phase="ready"]) #step-nav { display: flex; }
 [data-phase^="stuck"] #back-step { display: block; }
 .screen:not(:is([data-phase="guide"], [data-phase="ready"])) #diagram,
-:is([data-phase="guide"], [data-phase="ready"]).has-picture:not(.no-marks) #cam-card { display: none; }
+:is([data-phase="guide"], [data-phase="ready"]).has-picture #cam-card { display: none; }
 [data-phase="ready"] :is(#quick-broken, #shutter, #flip-camera) { display: none; }
 [data-phase="guide"] :is(#ask, #quick-broken, #shutter, #flip-camera, #retake) { display: none; }
 [data-phase^="stuck"] :is(#done-step, #not-sure, #quick-broken) { display: none; }

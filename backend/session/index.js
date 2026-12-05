@@ -79,7 +79,7 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
     }
     // BoB's picture of the device: drawn in the background the first time, then read from the cache on every tap.
     s.diagram ??= await diagramStage.getDiagram(ctx.guidesDir, s.device_id);
-    if (!s.diagram) startDrawing(s, image, ctx);
+    if (!s.diagram) startDrawing(s, ctx);
 
     // An Ask with no words: name the device and ask what they need. The guide search starts now, so it is often
     // ready by the time they answer.
@@ -174,10 +174,10 @@ export function createSessions({ callModel, guidesDir, guideWaitMs = GUIDE_WAIT_
   }
 
   // Runs with the plain callModel (no per-tap trace): the reply that started it has long gone by the time it finishes.
-  function startDrawing(s, image, ctx) {
+  function startDrawing(s, ctx) {
     const id = s.device_id;
     if (!draw || drawing.has(id) || (drawFails.get(id)?.tries ?? 0) >= MAX_DRAWS) return;
-    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model, image }, { draw, callModel, guidesDir: ctx.guidesDir });
+    const job = diagramStage.make({ device_id: id, make: s.make, model: s.model }, { draw, callModel, guidesDir: ctx.guidesDir });
     job.then(
       () => drawFails.delete(id),
       (e) => {

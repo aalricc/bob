@@ -60,13 +60,23 @@ test('runRlm: one code iteration, then a final step; the trace note shows the sl
   const rows = [];
   const { callModel } = createProxy({ provider });
   const ctx = { callModel: (r, m) => callModel(r, { ...m, onTrace: (row) => rows.push(row) }) };
-  const out = await runRlm({ route: 'slice', subRoute: 'rlm.sub', guideText: GUIDE, badge: 'Official Manual', image: 'AAAA', task: { goal: 'turn on' }, stepSchema: STEP, maxIters: 4, stage: 4 }, ctx);
+  const out = await runRlm({ route: 'slice', subRoute: 'rlm.sub', guideText: GUIDE, badge: 'Official Manual', image: 'AAAA', task: { goal: 'turn on' }, stepSchema: STEP, maxIters: 4, stage: 4, inlineChars: 0 }, ctx);
   assert.equal(out.iters, 2);
   assert.equal(out.step.source_badge, 'Official Manual');
   assert.equal(out.sliceChars, 'SECTION 0\n'.length);
   assert.ok(!JSON.stringify(provider.calls).includes('line 4999'), 'the guide never enters a prompt');
   assert.match(provider.calls[1].parts[3].text, /SECTION 0/);
   assert.ok(rows.some((r) => r.status === 'ok' && /iter 2 slice 10\/\d+ chars/.test(r.note)));
+});
+
+test('runRlm: a guide that fits goes into one prompt, one call, no REPL', async () => {
+  const provider = createScripted({ slice: { step: STEP1 } });
+  const { callModel } = createProxy({ provider });
+  const out = await runRlm({ route: 'slice', subRoute: 'rlm.sub', guideText: 'line 1: press ON', badge: 'Official Manual', image: 'AAAA', task: { goal: 'turn on' }, stepSchema: STEP, maxIters: 4, stage: 4 }, { callModel });
+  assert.equal(provider.calls.length, 1);
+  assert.match(JSON.stringify(provider.calls[0].parts), /line 1: press ON/);
+  assert.equal(out.iters, 1);
+  assert.equal(out.step.source_badge, 'Official Manual');
 });
 
 test('runRlm visual fallback makes one call and starts no REPL', async () => {

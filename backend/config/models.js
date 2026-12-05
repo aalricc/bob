@@ -68,6 +68,7 @@ export const LIMIT_FACTOR = { gemini: 1, fixture: 0.01 };
 
 // MIT RLM caps (backend/rlmenv).
 export const RLM = {
+  inlineChars: 100000, // a guide up to this long goes into one prompt; longer ones go through the REPL
   maxIters: { slice: 4, rescue: 6 },
   replMs: 3000,
   outputChars: 4000,

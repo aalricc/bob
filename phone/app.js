@@ -359,7 +359,7 @@ function boot() {
   }
 
   // --- render ---
-  function setBusy(on) {
+  function setBusy(on, action = '') {
     busy = on;
     card.classList.toggle('busy', on);
     $('looking').hidden = !on;
@@ -372,7 +372,8 @@ function boot() {
       return;
     }
     const chip = mode || hasPicture ? S.lookingChip : S.drawingChip;
-    instruction.textContent = mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
+    // "I'm done" sends no photo, so BoB is not looking at anything: it is only getting the next step
+    instruction.textContent = action === 'done' ? S.gettingNext : mode || hasPicture ? S.looking : S.drawing; // the first step waits for BoB's picture
     $('looking-text').textContent = chip;
     $('says').hidden = true; // the old answer is not shown while a new one is coming
     stepN.hidden = true;
@@ -419,7 +420,6 @@ function boot() {
     overlay.height = video.videoHeight || overlay.clientHeight;
     drawArrow(overlay.getContext('2d'), view.arrow.box, view.arrow.direction, overlay.width, overlay.height);
     showDiagram(view.diagram, view.marks);
-    $('run-screen').classList.toggle('no-marks', step && !view.marks.length); // a step with no ring: keep the photo + arrow too
     if (view.speak) speak(view.speak); // said once; BoB then waits for a tap
     focusPrimary();
   }
@@ -443,17 +443,42 @@ function boot() {
         picture.src = url;
         await picture.decode();
         picture.dataset.url = url;
+        delete picture.dataset.crop;
       }
-      c.width = picture.naturalWidth;
-      c.height = picture.naturalHeight;
+      const [sx, sy, sw, sh] = JSON.parse(picture.dataset.crop ??= JSON.stringify(contentBox(picture)));
+      c.width = sw;
+      c.height = sh;
       const ctx = c.getContext('2d');
-      ctx.drawImage(picture, 0, 0);
+      ctx.drawImage(picture, sx, sy, sw, sh, 0, 0, sw, sh);
       has(true);
-      drawMarks(ctx, marks, c.width, c.height, Math.min(c.clientWidth / c.width, c.clientHeight / c.height) || 1); // sized in screen pixels once it is on screen
+      // the boxes are 0–1000 of the whole picture: move them into the cropped one
+      const inCrop = marks.map(([y0, x0, y1, x1]) => [y0, x0, y1, x1].map((v, i) => ((i % 2 ? (v / 1000) * picture.naturalWidth - sx : (v / 1000) * picture.naturalHeight - sy) / (i % 2 ? sw : sh)) * 1000));
+      drawMarks(ctx, inCrop, c.width, c.height, Math.min(c.clientWidth / c.width, c.clientHeight / c.height) || 1); // sized in screen pixels once it is on screen
       c.setAttribute('aria-label', S.diagramAlt);
     } catch {
       has(false);
     }
+  }
+
+  // The drawing without its white margins, so a wide device (earbuds) is not a small thing in a tall frame: [x, y, w, h] in picture pixels.
+  function contentBox(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const { data, width, height } = g.getImageData(0, 0, c.width, c.height);
+    let [x0, y0, x1, y1] = [width, height, -1, -1];
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        const i = (y * width + x) * 4;
+        if (Math.min(data[i], data[i + 1], data[i + 2]) < 225) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+      }
+    }
+    if (x1 < 0) return [0, 0, width, height];
+    const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04);
+    [x0, y0, x1, y1] = [Math.max(0, x0 - pad), Math.max(0, y0 - pad), Math.min(width, x1 + pad), Math.min(height, y1 + pad)];
+    return [x0, y0, x1 - x0, y1 - y0];
   }
 
   function renderJudge(view) {
@@ -504,7 +529,7 @@ function boot() {
     if (action === 'ask' || action === 'help') asked = userText || '';
     if (action === 'done') asked = ''; // your last message belongs to the step it was about
     if (action !== 'help') helping = false;
-    setBusy(true);
+    setBusy(true, action);
     try {
       // "I'm done" sends no photo: they are looking at BoB's picture, not pointing the camera. BoB reuses the last one.
       const image = action === 'done' ? '' : grabFrame(video, inking ? ink : null);

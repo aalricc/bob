@@ -151,10 +151,22 @@ finished: true only when the goal is reached (the steps already done complete it
 keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
 Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
 
+// A guide that fits in one prompt is sent whole: one model call instead of the REPL loop's several. The RLM keeps the long ones.
+const INLINE_SYSTEM = `${UNTRUSTED_RULE}
+You guide a person through using or fixing a home device, one step at a time, by looking at their photo.
+The device's written guide is given below as "guide". Use it for what to do; use the photo for where the person is now.
+The step: one action only (pressing a short run of buttons, like 2nd then MATRIX, counts as one action), plain short English, at most 20 words a sentence. Describe buttons by look and position ("the blue 2nd button, top left").
+target_box is [ymin, xmin, ymax, xmax] in thousandths (0-1000) of the photo, around the one thing to touch; [] if nothing on the photo to point at.
+arrow_direction is where the arrow comes from: top-left, top, top-right, left, right, bottom-left, bottom, bottom-right, or none.
+expected_result says what the next photo should show if the step worked.
+finished: true only when the goal is reached (the steps already done complete it, or the photo shows it) and no step is left; then instruction_text says so in one short line, target_box is [] and keys is [].
+keys: if the task lists buttons_on_picture, the ids of the buttons this step presses, in press order (at most 6); [] if none.
+Never tell anyone to open the device, touch mains wiring, or reset passwords or accounts.`;
+
 const SUB_SCHEMA = obj({ answer: str(2000) });
 
 // Returns { step, iters, sliceChars, guideChars }. `badge` is the guide's source badge and overrides the model's.
-export async function runRlm({ route, subRoute, guideText, fallback, badge, image, task, stepSchema, maxIters, stage }, ctx) {
+export async function runRlm({ route, subRoute, guideText, fallback, badge, image, task, stepSchema, maxIters, stage, inlineChars = RLM.inlineChars }, ctx) {
   const schema = obj({ code: str(2000), step: stepSchema }, ['code']);
   const where = { component: route, stage };
   const finalStep = (step) => ({ ...step, source_badge: badge });
@@ -166,6 +178,15 @@ export async function runRlm({ route, subRoute, guideText, fallback, badge, imag
     );
     if (!out.step) throw new BobError('bad_output', 'visual fallback gave no step', where);
     return { step: finalStep(out.step), iters: 1, sliceChars: 0, guideChars: 0 };
+  }
+
+  if (guideText.length <= inlineChars) {
+    const { data: out } = await ctx.callModel(
+      { route, system: INLINE_SYSTEM, parts: [{ image }, { text: data('task', task) }, { text: data('guide', guideText) }], schema: obj({ step: stepSchema }) },
+      { stage, note: `guide in the prompt, ${guideText.length} chars` },
+    );
+    if (!out.step) throw new BobError('bad_output', 'no step from the guide', where);
+    return { step: finalStep(out.step), iters: 1, sliceChars: guideText.length, guideChars: guideText.length };
   }
 
   const meta = guideMeta(guideText);

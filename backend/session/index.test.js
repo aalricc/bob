@@ -9,6 +9,9 @@ import { validate } from '../contracts/validate.js';
 import { BobError } from '../contracts/errors.js';
 import { createScripted } from '../../tests/fixtures/scripted-provider.js';
 import { createSessions } from './index.js';
+import { RLM } from '../config/models.js';
+
+RLM.inlineChars = 0; // these tests script the REPL loop; the one-call path has its own test in rlmenv
 
 const IMG = 'AAAA';
 const SPOT = { device_id: 'ti_84_plus_ce', make: 'Texas Instruments', model: 'TI-84 Plus CE', screen_state: 'home screen', identified: true };
@@ -242,7 +245,7 @@ test('device picture: drawn once in the background after spot, then each step ci
   const draws = provider.calls.filter((c) => c.route === 'draw');
   assert.equal(draws.length, 1);
   assert.match(draws[0].prompt, /Texas Instruments TI-84 Plus CE/);
-  assert.equal(draws[0].image, IMG, 'the photo is the reference');
+  assert.equal(draws[0].image, undefined, "the user's photo is not sent: the picture is drawn from the model name");
   assert.match(provider.calls.find((c) => c.route === 'keys').parts[1].text, /TI-84/);
   assert.equal(await readFile(join(guidesDir, 'ti_84_plus_ce.diagram.jpg'), 'utf8'), 'jpeg');
 

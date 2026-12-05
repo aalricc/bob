@@ -1,12 +1,21 @@
 // npm start: serve BoB on PORT (default 8080). npm run phone: the same, plus a cloudflared https tunnel for phones.
 import { spawn } from 'node:child_process';
+import { copyFile, mkdir, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createServer } from '../backend/server.js';
 import { createGemini } from '../backend/proxy/providers/gemini.js';
 import { readKey } from './key.js';
 
 const port = Number(process.env.PORT ?? 8080);
+// guides_seed/ ships the TI-84 picture, its button boxes and manual, so a fresh checkout or a new deploy never redraws it.
+// Always copied over the cache: the seed is the source of truth for these files (the picture and its boxes are a pair).
+const guidesDir = process.env.GUIDES_DIR ?? 'guides_cache';
+const seed = new URL('../guides_seed/', import.meta.url);
+await mkdir(guidesDir, { recursive: true });
+for (const f of await readdir(seed).catch(() => [])) await copyFile(new URL(f, seed), join(guidesDir, f)).catch(() => {});
+
 const provider = createGemini({ apiKey: readKey() });
-createServer({ provider, guidesDir: process.env.GUIDES_DIR ?? 'guides_cache' }).listen(port, '0.0.0.0', () => {
+createServer({ provider, guidesDir }).listen(port, '0.0.0.0', () => {
   console.log(`[bob] [server] listening on http://localhost:${port}`);
 });
 
